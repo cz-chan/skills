@@ -3,6 +3,7 @@ import type { SkillTests } from "@domain/entities/TestReport";
 import type { SkillRepository } from "@domain/repositories/SkillRepository";
 import type { TestReportRepository } from "@domain/repositories/TestReportRepository";
 import type { VersionRepository } from "@domain/repositories/VersionRepository";
+import { lastUpdateOf } from "@domain/services/skillDates";
 import { categoryOf } from "@domain/services/skillPaths";
 import { testStatusOf } from "@domain/services/testStatus";
 
@@ -33,6 +34,7 @@ export class ListSkills {
         const report = reportOf.get(skill.id);
         return {
           ...skill,
+          updatedAt: lastUpdateOf(skill, history),
           category: categoryOf(skill.id),
           versionCount: history.length,
           hasPendingChanges: pending.length > 0,

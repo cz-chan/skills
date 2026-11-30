@@ -1,6 +1,7 @@
 import type { Skill } from "@domain/entities/Skill";
 import type { SkillTests } from "@domain/entities/TestReport";
 import type { Version } from "@domain/entities/Version";
+import { lastUpdateOf } from "@domain/services/skillDates";
 import { toSkillMarkdown } from "@domain/services/skillMarkdown";
 import type { SkillRepository } from "@domain/repositories/SkillRepository";
 import type { TestReportRepository } from "@domain/repositories/TestReportRepository";
@@ -36,7 +37,13 @@ export class ListSkillDetails {
         ]);
         const report = reportOf.get(skill.id);
         const tests = report && { report, status: testStatusOf(report, history, pendingChanges.length > 0) };
-        return { skill, markdown: toSkillMarkdown(skill, body), history, pendingChanges, tests };
+        return {
+          skill: { ...skill, updatedAt: lastUpdateOf(skill, history) },
+          markdown: toSkillMarkdown(skill, body),
+          history,
+          pendingChanges,
+          tests,
+        };
       }),
     );
   }
