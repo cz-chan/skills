@@ -6,7 +6,7 @@ Write only to `.socrates/domains/` at the project root (see "Project folder" in 
 
 ## No domain file was used
 
-Ask: "There's no guide for <domain> yet. Want me to create `.socrates/domains/<domain-slug>.md` from today's session?"
+Ask: "There's no guide for `<domain>` yet. Want me to create `.socrates/domains/<domain-slug>.md` from today's session?"
 
 If this session's note went to `.socrates/notes/<slug>/`, use that same `<slug>` for the domain file so notes and domain stay paired.
 
