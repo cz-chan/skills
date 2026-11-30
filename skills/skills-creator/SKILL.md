@@ -1,6 +1,7 @@
 ---
 name: skills-creator
 description: "Create new skills, modify and improve existing skills, and measure skill performance. Use when users want to create a skill from scratch, edit, or optimize an existing skill, run evals to test a skill, benchmark skill performance with variance analysis, or optimize a skill's description for better triggering accuracy."
+license: Complete terms in LICENSE.txt
 metadata:
   author: "c12z.io"
   created: "2026-10-09"
@@ -11,6 +12,8 @@ credits:
 
 # Skill Creator
 
+> Based on Anthropic's skill-creator ([anthropics/skills](https://github.com/anthropics/skills)), licensed under Apache-2.0 (see `LICENSE.txt`). Modified by c12z.io: renamed to skills-creator, bundled scripts replaced with inline steps, and `agents/` moved to `references/`.
+
 A skill for creating new skills and iteratively improving them.
 
 At a high level, the process of creating a skill goes like this:
@@ -20,7 +23,7 @@ At a high level, the process of creating a skill goes like this:
 - Create a few test prompts and run claude-with-access-to-the-skill on them
 - Help the user evaluate the results both qualitatively and quantitatively
   - While the runs happen in the background, draft some quantitative evals if there aren't any (if there are some, you can either use as is or modify if you feel something needs to change about them). Then explain them to the user (or if they already existed, explain the ones that already exist)
-  - Use the `eval-viewer/generate_review.py` script to show the user the results for them to look at, and also let them look at the quantitative metrics
+  - Write a review summary (`review.md`) so the user can look at the results, and also let them look at the quantitative metrics
 - Rewrite the skill based on feedback from the user's evaluation of the results (and also if there are any glaring flaws that become apparent from the quantitative benchmarks)
 - Repeat until you're satisfied
 - Expand the test set and try again at larger scale
@@ -31,7 +34,9 @@ On the other hand, maybe they already have a draft of the skill. In this case yo
 
 Of course, you should always be flexible and if the user is like "I don't need to run a bunch of evaluations, just vibe with me", you can do that instead.
 
-Then after the skill is done (but again, the order is flexible), you can also run the skill description improver, which we have a whole separate script for, to optimize the triggering of the skill.
+Then after the skill is done (but again, the order is flexible), you can also run the description optimization loop (see "Description Optimization" below) to improve how reliably the skill triggers.
+
+Everything here is done with your own tools — subagents, file reads and writes, and the shell. This skill bundles no scripts: only the reference docs in `references/`. When a step needs some computation (aggregating numbers, checking an output file), write a small throwaway script in the workspace instead of doing it by eye.
 
 Cool? Cool.
 
@@ -219,9 +224,9 @@ Write an `eval_metadata.json` for each test case (assertions can be empty for no
 
 Don't just wait for the runs to finish — you can use this time productively. Draft quantitative assertions for each test case and explain them to the user. If assertions already exist in `evals/evals.json`, review them and explain what they check.
 
-Good assertions are objectively verifiable and have descriptive names — they should read clearly in the benchmark viewer so someone glancing at the results immediately understands what each one checks. Subjective skills (writing style, design quality) are better evaluated qualitatively — don't force assertions onto things that need human judgment.
+Good assertions are objectively verifiable and have descriptive names — they should read clearly in the review summary so someone glancing at the results immediately understands what each one checks. Subjective skills (writing style, design quality) are better evaluated qualitatively — don't force assertions onto things that need human judgment.
 
-Update the `eval_metadata.json` files and `evals/evals.json` with the assertions once drafted. Also explain to the user what they'll see in the viewer — both the qualitative outputs and the quantitative benchmark.
+Update the `eval_metadata.json` files and `evals/evals.json` with the assertions once drafted. Also explain to the user what they'll see in the review — both the qualitative outputs and the quantitative benchmark.
 
 ### Step 3: As runs complete, capture timing data
 
@@ -237,60 +242,34 @@ When each subagent task completes, you receive a notification containing `total_
 
 This is the only opportunity to capture this data — it comes through the task notification and isn't persisted elsewhere. Process each notification as it arrives rather than trying to batch them.
 
-### Step 4: Grade, aggregate, and launch the viewer
+### Step 4: Grade, aggregate, and write the review
 
 Once all runs are done:
 
-1. **Grade each run** — spawn a grader subagent (or grade inline) that reads `agents/grader.md` and evaluates each assertion against the outputs. Save results to `grading.json` in each run directory. The grading.json expectations array must use the fields `text`, `passed`, and `evidence` (not `name`/`met`/`details` or other variants) — the viewer depends on these exact field names. For assertions that can be checked programmatically, write and run a script rather than eyeballing it — scripts are faster, more reliable, and can be reused across iterations.
+1. **Grade each run** — spawn a grader subagent (or grade inline) that reads `references/grader.md` and evaluates each assertion against the outputs. Save results to `grading.json` in each run directory. The grading.json expectations array must use the fields `text`, `passed`, and `evidence` (not `name`/`met`/`details` or other variants) — the benchmark and the review are built from these exact field names. For assertions that can be checked programmatically, write and run a script rather than eyeballing it — scripts are faster, more reliable, and can be reused across iterations.
 
-2. **Aggregate into benchmark** — run the aggregation script from the skill-creator directory:
+2. **Aggregate into a benchmark** — from every run's `grading.json` and `timing.json`, write `<workspace>/iteration-N/benchmark.json` following the `benchmark.json` schema in `references/schemas.md`. For each configuration, compute the mean and standard deviation of pass rate, time and tokens, plus the delta between configurations. Do the arithmetic with a small script in the workspace, not by hand — it's easy to slip, and the same script works for every iteration. Also write `benchmark.md`: a short table with those numbers, readable at a glance. Put each with_skill version before its baseline counterpart.
 
-   ```bash
-   python -m scripts.aggregate_benchmark <workspace>/iteration-N --skill-name <name>
-   ```
+3. **Do an analyst pass** — read the benchmark data and surface patterns the aggregate stats might hide. See `references/analyzer.md` (the "Analyzing Benchmark Results" section) for what to look for — things like assertions that always pass regardless of skill (non-discriminating), high-variance evals (possibly flaky), and time/token tradeoffs. Save the notes in the `notes` field of `benchmark.json`.
 
-   This produces `benchmark.json` and `benchmark.md` with pass_rate, time, and tokens for each configuration, with mean ± stddev and the delta. If generating benchmark.json manually, see `references/schemas.md` for the exact schema the viewer expects.
-   Put each with_skill version before its baseline counterpart.
+4. **Write the review** — `<workspace>/iteration-N/review.md`, the single place where the user looks at the results. Do this before you start judging the outputs yourself: the user's eyes on real examples are worth more than your guesses, so get them there as soon as possible. Structure it like this:
 
-3. **Do an analyst pass** — read the benchmark data and surface patterns the aggregate stats might hide. See `agents/analyzer.md` (the "Analyzing Benchmark Results" section) for what to look for — things like assertions that always pass regardless of skill (non-discriminating), high-variance evals (possibly flaky), and time/token tradeoffs.
+   - **Benchmark** at the top: the table from `benchmark.md` and the analyst notes.
+   - **One section per test case**, using its descriptive name as the heading:
+     - **Prompt**: the task that was given.
+     - **Output**: the files the skill produced. Show text outputs inline (trim very long ones and link the full file); for binary files (.docx, .xlsx, images…) give the path so the user can open them.
+     - **Baseline**: a link to the baseline output, so the user can compare.
+     - **Grades** (if grading was run): each assertion with pass/fail and its evidence.
+     - **Previous output and feedback** (iteration 2+): a link to last iteration's output and what the user said about it.
+     - **Feedback**: an empty line under the heading for the user to fill in.
 
-4. **Launch the viewer** with both qualitative outputs and quantitative data:
+5. **Tell the user** something like: "The results are in `<workspace>/iteration-N/review.md`. The benchmark is at the top, then each test case with its output. Write your comments under 'Feedback' in each case — or just tell me here — and let me know when you're done."
 
-   ```bash
-   nohup python <skill-creator-path>/eval-viewer/generate_review.py \
-     <workspace>/iteration-N \
-     --skill-name "my-skill" \
-     --benchmark <workspace>/iteration-N/benchmark.json \
-     > /dev/null 2>&1 &
-   VIEWER_PID=$!
-   ```
-
-   For iteration 2+, also pass `--previous-workspace <workspace>/iteration-<N-1>`.
-
-   **Cowork / headless environments:** If `webbrowser.open()` is not available or the environment has no display, use `--static <output_path>` to write a standalone HTML file instead of starting a server. Feedback will be downloaded as a `feedback.json` file when the user clicks "Submit All Reviews". After download, copy `feedback.json` into the workspace directory for the next iteration to pick up.
-
-Note: please use generate_review.py to create the viewer; there's no need to write custom HTML.
-
-5. **Tell the user** something like: "I've opened the results in your browser. There are two tabs — 'Outputs' lets you click through each test case and leave feedback, 'Benchmark' shows the quantitative comparison. When you're done, come back here and let me know."
-
-### What the user sees in the viewer
-
-The "Outputs" tab shows one test case at a time:
-
-- **Prompt**: the task that was given
-- **Output**: the files the skill produced, rendered inline where possible
-- **Previous Output** (iteration 2+): collapsed section showing last iteration's output
-- **Formal Grades** (if grading was run): collapsed section showing assertion pass/fail
-- **Feedback**: a textbox that auto-saves as they type
-- **Previous Feedback** (iteration 2+): their comments from last time, shown below the textbox
-
-The "Benchmark" tab shows the stats summary: pass rates, timing, and token usage for each configuration, with per-eval breakdowns and analyst observations.
-
-Navigation is via prev/next buttons or arrow keys. When done, they click "Submit All Reviews" which saves all feedback to `feedback.json`.
+   If the user would rather not open files, walk through the test cases in the conversation instead, one at a time: prompt, output and grades, then ask what they'd change.
 
 ### Step 5: Read the feedback
 
-When the user tells you they're done, read `feedback.json`:
+When the user tells you they're done, read their comments — from the "Feedback" lines in `review.md` or from the conversation — and save them to `<workspace>/iteration-N/feedback.json` so the next iteration can show them:
 
 ```json
 {
@@ -312,12 +291,6 @@ When the user tells you they're done, read `feedback.json`:
 ```
 
 Empty feedback means the user thought it was fine. Focus your improvements on the test cases where the user had specific complaints.
-
-Kill the viewer server when you're done with it:
-
-```bash
-kill $VIEWER_PID 2>/dev/null
-```
 
 ---
 
@@ -343,7 +316,7 @@ After improving the skill:
 
 1. Apply your improvements to the skill
 2. Rerun all test cases into a new `iteration-<N+1>/` directory, including baseline runs. If you're creating a new skill, the baseline is always `without_skill` (no skill) — that stays the same across iterations. If you're improving an existing skill, use your judgment on what makes sense as the baseline: the original version the user came in with, or the previous iteration.
-3. Launch the reviewer with `--previous-workspace` pointing at the previous iteration
+3. Grade, aggregate and write the new `review.md`, including each test case's previous output and feedback from the last iteration
 4. Wait for the user to review and tell you they're done
 5. Read the new feedback, improve again, repeat
 
@@ -357,7 +330,7 @@ Keep going until:
 
 ## Advanced: Blind comparison
 
-For situations where you want a more rigorous comparison between two versions of a skill (e.g., the user asks "is the new version actually better?"), there's a blind comparison system. Read `agents/comparator.md` and `agents/analyzer.md` for the details. The basic idea is: give two outputs to an independent agent without telling it which is which, and let it judge quality. Then analyze why the winner won.
+For situations where you want a more rigorous comparison between two versions of a skill (e.g., the user asks "is the new version actually better?"), there's a blind comparison system. Read `references/comparator.md` and `references/analyzer.md` for the details. The basic idea is: give two outputs to an independent agent without telling it which is which, and let it judge quality. Then analyze why the winner won.
 
 This is optional, requires subagents, and most users won't need it. The human review loop is usually sufficient.
 
@@ -392,39 +365,42 @@ The key thing to avoid: don't make should-not-trigger queries obviously irreleva
 
 ### Step 2: Review with user
 
-Present the eval set to the user for review using the HTML template:
-
-1. Read the template from `assets/eval_review.html`
-2. Replace the placeholders:
-   - `__EVAL_DATA_PLACEHOLDER__` → the JSON array of eval items (no quotes around it — it's a JS variable assignment)
-   - `__SKILL_NAME_PLACEHOLDER__` → the skill's name
-   - `__SKILL_DESCRIPTION_PLACEHOLDER__` → the skill's current description
-3. Write to a temp file (e.g., `/tmp/eval_review_<skill-name>.html`) and open it: `open /tmp/eval_review_<skill-name>.html`
-4. The user can edit queries, toggle should-trigger, add/remove entries, then click "Export Eval Set"
-5. The file downloads to `~/Downloads/eval_set.json` — check the Downloads folder for the most recent version in case there are multiple (e.g., `eval_set (1).json`)
+Save the eval set to `<workspace>/trigger-evals.json` and show it to the user as a table in the conversation: one row per query, with the query and whether it should trigger. Ask them to edit, add or remove queries and to flip any should-trigger value they disagree with — in the conversation or directly in the file. Apply their changes to the file before going on.
 
 This step matters — bad eval queries lead to bad descriptions.
 
 ### Step 3: Run the optimization loop
 
-Tell the user: "This will take some time — I'll run the optimization loop in the background and check on it periodically."
+This step needs the `claude` CLI (`claude -p`), so it only works in Claude Code and Cowork. Tell the user: "This will take some time — I'll run the queries in the background and keep you posted on the scores."
 
-Save the eval set to the workspace, then run in the background:
+**Split the set first.** Put 60% of the queries in a train set and 40% in a held-out test set, keeping the same mix of should-trigger and should-not-trigger in both. Keep the split fixed for the whole loop. You only learn from train failures; the test set tells you whether a change generalizes or just overfits to the train queries.
 
-```bash
-python -m scripts.run_loop \
-  --eval-set <path-to-trigger-eval.json> \
-  --skill-path <path-to-skill> \
-  --model <model-id-powering-this-session> \
-  --max-iterations 5 \
-  --verbose
-```
+**How to measure one description:**
 
-Use the model ID from your system prompt (the one powering the current session) so the triggering test matches what the user actually experiences.
+1. Make a scratch project at `<workspace>/trigger-test/` with a copy of the skill at `.claude/skills/<skill-name>/` and the candidate description in its frontmatter.
+2. From that folder, run each query 3 times — the model doesn't decide the same way every time:
 
-While it runs, periodically tail the output to give the user updates on which iteration it's on and what the scores look like.
+   ```bash
+   claude -p "<query>" --model <model-id-powering-this-session> \
+     --output-format stream-json --verbose --max-turns 1
+   ```
 
-This handles the full optimization loop automatically. It splits the eval set into 60% train and 40% held-out test, evaluates the current description (running each query 3 times to get a reliable trigger rate), then calls Claude to propose improvements based on what failed. It re-evaluates each new description on both train and test, iterating up to 5 times. When it's done, it opens an HTML report in the browser showing the results per iteration and returns JSON with `best_description` — selected by test score rather than train score to avoid overfitting.
+   Use the model ID from your system prompt (the one powering the current session) so the test matches what the user actually experiences. One turn is enough: the decision to consult the skill shows up as the first tool call.
+
+3. A run triggered if its output has a `tool_use` of the `Skill` tool naming this skill. The trigger rate of a query is triggered runs / 3. A query passes if it should trigger and the rate is at least 0.5, or if it shouldn't trigger and the rate is below 0.5.
+
+Write this as a small script in the workspace, run the queries in parallel in the background, and save the results of each attempt to `<workspace>/description-optimization/iteration-<N>.json`: the description, train and test scores, and each query's trigger rate.
+
+**The loop** (up to 5 iterations):
+
+1. Measure the current description on train and test.
+2. Read only the failing train queries. Work out why each one failed — the description missed that phrasing, was too vague, or overlaps with a neighboring task — and write a new description that fixes those failures without breaking the queries that already pass. Follow the advice in "Write the SKILL.md": say what the skill does and when to use it, a little pushy, under 1024 characters.
+3. Measure the new description on train and test.
+4. Stop when everything passes or a new attempt brings no improvement.
+
+While it runs, give the user short updates: which iteration it's on and the train and test scores.
+
+Pick `best_description` by **test** score, not train score — the train score rewards overfitting. On a tie, keep the shorter one.
 
 ### How skill triggering works
 
@@ -434,16 +410,19 @@ This means your eval queries should be substantive enough that Claude would actu
 
 ### Step 4: Apply the result
 
-Take `best_description` from the JSON output and update the skill's SKILL.md frontmatter. Show the user before/after and report the scores.
+Update the skill's SKILL.md frontmatter with `best_description`. Show the user a table with each iteration's description and its train and test scores, then the before/after of the description.
 
 ---
 
 ### Package and Present (only if `present_files` tool is available)
 
-Check whether you have access to the `present_files` tool. If you don't, skip this step. If you do, package the skill and present the .skill file to the user:
+Check whether you have access to the `present_files` tool. If you don't, skip this step. If you do, package the skill and present the .skill file to the user.
+
+Before packaging, check the basics: SKILL.md starts with frontmatter that has `name` and `description`, `name` matches the folder name, the description is under 1024 characters, and every file SKILL.md points to exists. A `.skill` file is a zip of the skill folder:
 
 ```bash
-python -m scripts.package_skill <path/to/skill-folder>
+cd <parent-of-skill-folder> && zip -r <output-dir>/<skill-name>.skill <skill-name> \
+  -x '*.DS_Store' '*/__pycache__/*'
 ```
 
 After packaging, direct the user to the resulting `.skill` file path so they can install it.
@@ -456,17 +435,17 @@ In Claude.ai, the core workflow is the same (draft → test → review → impro
 
 **Running test cases**: No subagents means no parallel execution. For each test case, read the skill's SKILL.md, then follow its instructions to accomplish the test prompt yourself. Do them one at a time. This is less rigorous than independent subagents (you wrote the skill and you're also running it, so you have full context), but it's a useful sanity check — and the human review step compensates. Skip the baseline runs — just use the skill to complete the task as requested.
 
-**Reviewing results**: If you can't open a browser (e.g., Claude.ai's VM has no display, or you're on a remote server), skip the browser reviewer entirely. Instead, present results directly in the conversation. For each test case, show the prompt and the output. If the output is a file the user needs to see (like a .docx or .xlsx), save it to the filesystem and tell them where it is so they can download and inspect it. Ask for feedback inline: "How does this look? Anything you'd change?"
+**Reviewing results**: Present results directly in the conversation instead of writing `review.md`. For each test case, show the prompt and the output. If the output is a file the user needs to see (like a .docx or .xlsx), save it to the filesystem and tell them where it is so they can download and inspect it. Ask for feedback inline: "How does this look? Anything you'd change?"
 
 **Benchmarking**: Skip the quantitative benchmarking — it relies on baseline comparisons which aren't meaningful without subagents. Focus on qualitative feedback from the user.
 
-**The iteration loop**: Same as before — improve the skill, rerun the test cases, ask for feedback — just without the browser reviewer in the middle. You can still organize results into iteration directories on the filesystem if you have one.
+**The iteration loop**: Same as before — improve the skill, rerun the test cases, ask for feedback. You can still organize results into iteration directories on the filesystem if you have one.
 
 **Description optimization**: This section requires the `claude` CLI tool (specifically `claude -p`) which is only available in Claude Code. Skip it if you're on Claude.ai.
 
 **Blind comparison**: Requires subagents. Skip it.
 
-**Packaging**: The `package_skill.py` script works anywhere with Python and a filesystem. On Claude.ai, you can run it and the user can download the resulting `.skill` file.
+**Packaging**: The zip command works anywhere with a shell and a filesystem. On Claude.ai, you can run it and the user can download the resulting `.skill` file.
 
 **Updating an existing skill**: The user might be asking you to update an existing skill, not create a new one. In this case:
 
@@ -481,26 +460,21 @@ In Claude.ai, the core workflow is the same (draft → test → review → impro
 If you're in Cowork, the main things to know are:
 
 - You have subagents, so the main workflow (spawn test cases in parallel, run baselines, grade, etc.) all works. (However, if you run into severe problems with timeouts, it's OK to run the test prompts in series rather than parallel.)
-- You don't have a browser or display, so when generating the eval viewer, use `--static <output_path>` to write a standalone HTML file instead of starting a server. Then proffer a link that the user can click to open the HTML in their browser.
-- For whatever reason, the Cowork setup seems to disincline Claude from generating the eval viewer after running the tests, so just to reiterate: whether you're in Cowork or in Claude Code, after running tests, you should always generate the eval viewer for the human to look at examples before revising the skill yourself and trying to make corrections, using `generate_review.py` (not writing your own boutique html code). Sorry in advance but I'm gonna go all caps here: GENERATE THE EVAL VIEWER _BEFORE_ evaluating inputs yourself. You want to get them in front of the human ASAP!
-- Feedback works differently: since there's no running server, the viewer's "Submit All Reviews" button will download `feedback.json` as a file. You can then read it from there (you may have to request access first).
-- Packaging works — `package_skill.py` just needs Python and a filesystem.
-- Description optimization (`run_loop.py` / `run_eval.py`) should work in Cowork just fine since it uses `claude -p` via subprocess, not a browser, but please save it until you've fully finished making the skill and the user agrees it's in good shape.
+- The Cowork setup seems to disincline Claude from showing the results to the user after running the tests, so just to reiterate: whether you're in Cowork or in Claude Code, after running tests, always write `review.md` and point the user to it before revising the skill yourself and trying to make corrections. You want real examples in front of the human as soon as possible.
+- Packaging works — the zip command just needs a shell and a filesystem.
+- Description optimization should work in Cowork just fine since it uses `claude -p`, not a browser, but please save it until you've fully finished making the skill and the user agrees it's in good shape.
 - **Updating an existing skill**: The user might be asking you to update an existing skill, not create a new one. Follow the update guidance in the claude.ai section above.
 
 ---
 
 ## Reference files
 
-The agents/ directory contains instructions for specialized subagents. Read them when you need to spawn the relevant subagent.
+Read these when you reach the step that needs them; each is written as instructions for a subagent, so you can also hand it to one.
 
-- `agents/grader.md` — How to evaluate assertions against outputs
-- `agents/comparator.md` — How to do blind A/B comparison between two outputs
-- `agents/analyzer.md` — How to analyze why one version beat another
-
-The references/ directory has additional documentation:
-
-- `references/schemas.md` — JSON structures for evals.json, grading.json, etc.
+- `references/grader.md` — How to evaluate assertions against outputs
+- `references/comparator.md` — How to do blind A/B comparison between two outputs
+- `references/analyzer.md` — How to analyze why one version beat another, and how to read benchmark results
+- `references/schemas.md` — JSON structures for evals.json, grading.json, benchmark.json, etc.
 
 ---
 
@@ -510,11 +484,11 @@ Repeating one more time the core loop here for emphasis:
 - Draft or edit the skill
 - Run claude-with-access-to-the-skill on test prompts
 - With the user, evaluate the outputs:
-  - Create benchmark.json and run `eval-viewer/generate_review.py` to help the user review them
+  - Create benchmark.json and write `review.md` to help the user review them
   - Run quantitative evals
 - Repeat until you and the user are satisfied
 - Package the final skill and return it to the user.
 
-Please add steps to your TodoList, if you have such a thing, to make sure you don't forget. If you're in Cowork, please specifically put "Create evals JSON and run `eval-viewer/generate_review.py` so human can review test cases" in your TodoList to make sure it happens.
+Please add steps to your TodoList, if you have such a thing, to make sure you don't forget. If you're in Cowork, please specifically put "Create evals JSON and write `review.md` so human can review test cases" in your TodoList to make sure it happens.
 
 Good luck!
