@@ -1,8 +1,9 @@
 import type { FileDiff } from "@domain/entities/Diff";
 import type { Commit, Version } from "@domain/entities/Version";
 import type { VersionRepository } from "@domain/repositories/VersionRepository";
+import { bodyOf } from "@domain/services/skillMarkdown";
 import type { GitClient } from "./GitClient";
-import { FIELD, LOG_FORMAT, parseDiff, parseLog, parseVersion, RECORD, splitRecords } from "./parsers";
+import { FIELD, LOG_FORMAT, parseDiff, parseVersion, RECORD, splitRecords } from "./parsers";
 
 export class GitVersionRepository implements VersionRepository {
   private readonly histories = new Map<string, Promise<Version[]>>();
@@ -21,22 +22,33 @@ export class GitVersionRepository implements VersionRepository {
   historyOf(skillId: string): Promise<Version[]> {
     const cached = this.histories.get(skillId);
     if (cached) return cached;
-    const history = this.git
-      .run(["log", `--format=${LOG_FORMAT}`, "--", this.pathOf(skillId)])
-      .then(parseLog);
+    const history = this.logWithFiles([this.pathOf(skillId)]).then((commits) =>
+      Promise.all(
+        commits.map(async ({ files, ...version }) => ({
+          ...version,
+          metadataOnly: await this.isMetadataOnly(skillId, version.hash, files),
+        })),
+      ),
+    );
     if (this.cache) this.histories.set(skillId, history);
     return history;
   }
 
-  async recentCommits(limit: number): Promise<Commit[]> {
-    const raw = await this.git.run([
-      "log",
-      `-n${limit}`,
-      `--format=${RECORD}${LOG_FORMAT}`,
-      "--name-only",
-      "--",
-      this.skillsDir,
-    ]);
+  /** El commit solo tocó SKILL.md y su cuerpo quedó igual: el cambio está en el frontmatter. */
+  private async isMetadataOnly(skillId: string, hash: string, files: string[]): Promise<boolean> {
+    if (files.length !== 1 || files[0] !== `${skillId}/SKILL.md`) return false;
+    const [before, after] = await Promise.all([this.snapshotOf(skillId, `${hash}^`), this.snapshotOf(skillId, hash)]);
+    // Sin versión anterior es la creación de la skill, no un cambio de metadatos.
+    return before !== "" && bodyOf(before) === bodyOf(after);
+  }
+
+  recentCommits(limit: number): Promise<Commit[]> {
+    return this.logWithFiles([this.skillsDir], [`-n${limit}`]);
+  }
+
+  /** `git log` con los ficheros de cada commit, relativos a la carpeta de skills. */
+  private async logWithFiles(paths: string[], options: string[] = []): Promise<Commit[]> {
+    const raw = await this.git.run(["log", ...options, `--format=${RECORD}${LOG_FORMAT}`, "--name-only", "--", ...paths]);
     // Cada commit produce dos registros: metadatos y lista de ficheros.
     return splitRecords(raw).reduce<Commit[]>((commits, chunk) => {
       if (chunk.includes(FIELD)) {
