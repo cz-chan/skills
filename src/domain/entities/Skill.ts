@@ -18,7 +18,7 @@ export interface Skill {
   /** metadata.author del SKILL.md, si lo tiene. */
   author?: string;
   createdAt: Date;
-  /** metadata.updatedAt del SKILL.md, si lo tiene. */
+  /** metadata.updatedAt del SKILL.md; los casos de uso lo completan con el último commit. */
   updatedAt?: Date;
   credits: SkillLink[];
   links: SkillLink[];
