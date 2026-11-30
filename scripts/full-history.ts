@@ -11,9 +11,13 @@ const git = (...args: string[]) =>
 
 const isShallow = () => git("rev-parse", "--is-shallow-repository");
 
+// Vercel clona sin remoto `origin`: se usa la URL del repo (público) a partir de sus variables de sistema.
+const { VERCEL_GIT_REPO_OWNER: owner, VERCEL_GIT_REPO_SLUG: slug } = process.env;
+const remote = git("remote") ? [] : owner && slug ? [`https://github.com/${owner}/${slug}.git`] : [];
+
 if (isShallow() === "true") {
 	console.log("Partial clone: completing the Git history…");
-	git("fetch", "--unshallow", "--quiet");
+	git("fetch", "--unshallow", "--quiet", ...remote);
 }
 
 const state = isShallow();
