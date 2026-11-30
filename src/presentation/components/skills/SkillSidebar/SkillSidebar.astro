@@ -2,6 +2,7 @@
 import type { SkillDetail } from "@application/use-cases/ListSkillDetails";
 import { fileNameOf, fileSlugOf, folderOf } from "@domain/services/skillFiles";
 import { formatDate, formatLongDate } from "@presentation/format/date";
+import { testNoteOf } from "@presentation/format/testStatus";
 import BackLink from "@presentation/components/ui/BackLink/BackLink.astro";
 import CopyButton from "@presentation/components/ui/CopyButton/CopyButton.astro";
 import InstallCommand from "@presentation/components/skills/InstallCommand/InstallCommand.astro";
@@ -83,7 +84,7 @@ const summary = [
 				<time datetime={tests.report.date.toISOString()}>
 					{formatLongDate(tests.report.date)}
 				</time>
-				{tests.status === "outdated" && " (an older version)"}
+				{testNoteOf(tests.status) && ` (${testNoteOf(tests.status)})`}
 			</p>
 		)
 	}
