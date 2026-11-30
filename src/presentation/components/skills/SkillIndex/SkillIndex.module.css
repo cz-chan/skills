@@ -88,9 +88,16 @@
 
 /* Escritorio: bloque nombre + descripción centrado; la descripción va sangrada y el nombre sobresale a la izquierda. */
 @media (min-width: 800px) {
-	.item {
-		/* Columna central de ancho fijo: todas las filas empiezan en la misma línea. */
+	/* Columnas compartidas por todas las filas: el ancho de meta no desplaza la columna central. */
+	.index {
+		display: grid;
 		grid-template-columns: 1fr minmax(0, 44rem) 1fr;
+		column-gap: clamp(1rem, 4vw, 2rem);
+	}
+
+	.item {
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
 		/* La fila flexible absorbe la altura del enlace; "tested" queda pegado a meta. */
 		grid-template-rows: auto 1fr;
 		padding: 1.5rem 0;
