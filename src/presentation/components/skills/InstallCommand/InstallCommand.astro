@@ -12,12 +12,20 @@ const { path } = Astro.props;
 /**
  * Carpeta de skills del proyecto que lee cada agente, según su documentación oficial (2026-10-13).
  * Claude Code no lee .agents/skills; Codex, Copilot, Cursor, Gemini CLI y OpenCode sí.
- * Codex y Gemini CLI no leen .claude/skills.
+ * Codex y Gemini CLI no leen .claude/skills. "both" instala en .agents y enlaza desde .claude
+ * (symlink / junction), así hay una sola copia para todos.
  */
-const targets = [
+const targets: { id: string; label: string; dir: string; link?: string; warning: string }[] = [
+	{
+		id: "both",
+		label: "All (.agents + link in .claude)",
+		dir: ".agents/skills",
+		link: ".claude/skills",
+		warning: "",
+	},
 	{
 		id: "agents",
-		label: "All (.agents)",
+		label: "Others (.agents)",
 		dir: ".agents/skills",
 		warning: "Claude doesn't read .agents yet, only .claude.",
 	},
@@ -34,15 +42,15 @@ const systems = [
 	{
 		id: "unix",
 		label: "macOS / Linux",
-		command: (skill: string, dir: string) =>
-			`curl -fsSL ${new URL("/install.sh", Astro.site)} | sh -s ${skill} ${dir}`,
+		command: (skill: string, dir: string, link?: string) =>
+			`curl -fsSL ${new URL("/install.sh", Astro.site)} | sh -s ${skill} ${dir}${link ? ` --link ${link}` : ""}`,
 	},
 	{
 		id: "windows",
 		label: "Windows",
 		// irm | iex no admite argumentos; el scriptblock sí.
-		command: (skill: string, dir: string) =>
-			`& ([scriptblock]::Create((irm ${new URL("/install.ps1", Astro.site)}))) ${skill} ${dir}`,
+		command: (skill: string, dir: string, link?: string) =>
+			`& ([scriptblock]::Create((irm ${new URL("/install.ps1", Astro.site)}))) ${skill} ${dir}${link ? ` -Link ${link}` : ""}`,
 	},
 ];
 
@@ -50,7 +58,7 @@ const skill = path.replace(/^skills\//, "");
 // Un comando por combinación "<sistema>:<carpeta>"; el script del cliente elige.
 const commands = Object.fromEntries(
 	systems.flatMap((s) =>
-		targets.map((t) => [`${s.id}:${t.id}`, s.command(skill, t.dir)]),
+		targets.map((t) => [`${s.id}:${t.id}`, s.command(skill, t.dir, t.link)]),
 	),
 );
 ---
@@ -94,7 +102,7 @@ const commands = Object.fromEntries(
 		class={styles.warning}
 		data-install-warning
 	>
-		⚠ {targets[0].warning}
+		{targets[0].warning && `⚠ ${targets[0].warning}`}
 	</p>
 </div>
 
@@ -149,8 +157,8 @@ const commands = Object.fromEntries(
 					const command = commands[`${os.value}:${target.value}`] ?? "";
 					code.textContent = command;
 					button.dataset.copy = command;
-					if (warning)
-						warning.textContent = `⚠ ${target.selectedOptions[0]?.dataset.warning ?? ""}`;
+					const text = target.selectedOptions[0]?.dataset.warning;
+					if (warning) warning.textContent = text ? `⚠ ${text}` : "";
 				};
 
 				restore(target, savedTarget);

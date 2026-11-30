@@ -50,3 +50,8 @@
 	font-size: 0.7rem;
 	color: var(--warn);
 }
+
+/* Sin aviso (opción "All"), no ocupa hueco en el grid. */
+.warning:empty {
+	display: none;
+}
