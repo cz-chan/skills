@@ -46,3 +46,11 @@ bun run build                      # astro check + sitio estático en dist/
 Cada commit que toque `skills/<id>/` aparece como una versión de esa skill, con su diff y snapshot.
 
 Tras probar una skill, pon en `skillCommit` el hash de la versión probada (`git log -1 --format=%h -- skills/<id>`). Si la skill cambia después, la etiqueta pasa a "older version"; sin `skillCommit` dice "version not pinned".
+
+## Licencia
+
+[MIT](LICENSE), salvo `skills/skills-creator/`, que deriva de la skill-creator de Anthropic y sigue bajo Apache 2.0 (ver su `LICENSE.txt`).
+
+Si copias o adaptas alguna skill, sería de gran ayuda que mencionaras en algún lugar visible de dónde la has sacado ([skills.c12z.io](https://skills.c12z.io)). No es obligatorio, pero se agradece mucho.
+
+> If you copy or adapt a skill, a visible mention of where it came from ([skills.c12z.io](https://skills.c12z.io)) would be much appreciated. Not required, just kind.
