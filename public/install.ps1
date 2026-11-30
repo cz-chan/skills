@@ -1,11 +1,15 @@
 # Instala una skill de cz-chan/skills en el proyecto actual (Windows PowerShell 5.1+ / pwsh).
-#   & ([scriptblock]::Create((irm https://skills.c12z.io/install.ps1))) <skill> [carpeta]
+#   & ([scriptblock]::Create((irm https://skills.c12z.io/install.ps1))) <skill> [carpeta...] [-Link <carpeta>]
 # <skill>: ruta dentro de skills/ ("code-mentor", "frontend/react-hooks").
-# [carpeta]: destino, por defecto .claude/skills. Si la skill ya existe, la reemplaza.
+# [carpeta...]: uno o mas destinos, por defecto .claude/skills. Si la skill ya existe, la reemplaza.
+# -Link <carpeta>: ahi pone una junction a la copia de la primera carpeta (p. ej. .claude -> .agents),
+#   asi hay una sola copia para todos los agentes. Junction y no symlink: no pide admin ni modo desarrollador.
+#   Si no se puede enlazar, copia.
 # Solo ASCII: irm puede decodificar el archivo con otro charset.
 param(
 	[Parameter(Mandatory)][string]$Skill,
-	[string]$Dir = ".claude/skills"
+	[string]$Link,
+	[Parameter(ValueFromRemainingArguments)][string[]]$Dir = @(".claude/skills")
 )
 $ErrorActionPreference = "Stop"
 
@@ -15,6 +19,15 @@ $Branch = "main"
 if ($Skill -match '\.\.' -or $Skill -match '^[/\\]') { throw "skill no valida: $Skill" }
 
 $name = Split-Path $Skill -Leaf
+
+# Borra un destino previo. Si es junction/symlink se borra solo el enlace: Remove-Item -Recurse
+# sobre una junction en PowerShell 5.1 puede borrar tambien el contenido de su destino.
+function Remove-Dest([string]$Path) {
+	$item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+	if (-not $item) { return }
+	if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { $item.Delete() }
+	else { Remove-Item -LiteralPath $Path -Recurse -Force }
+}
 # El tarball tiene raiz "skills-<rama>/skills/"; se quitan esas 2 mas los segmentos de categoria.
 $strip = $Skill.Split('/').Count + 1
 
@@ -42,12 +55,29 @@ try {
 	}
 	[IO.File]::WriteAllText($md, ($out -join "`n") + "`n", (New-Object Text.UTF8Encoding $false))
 
-	New-Item -ItemType Directory -Force $Dir | Out-Null
-	$dest = Join-Path $Dir $name
-	if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
-	# Copy en vez de Move: el temporal puede estar en otra unidad.
-	Copy-Item -Recurse $src $dest
-	Write-Host "OK $name -> $dest"
+	# Una sola descarga, copiada a cada destino. Copy en vez de Move: el temporal puede estar en otra unidad.
+	foreach ($d in $Dir) {
+		New-Item -ItemType Directory -Force $d | Out-Null
+		$dest = Join-Path $d $name
+		Remove-Dest $dest
+		Copy-Item -Recurse $src $dest
+		Write-Host "OK $name -> $dest"
+	}
+
+	if ($Link) {
+		New-Item -ItemType Directory -Force $Link | Out-Null
+		$dest = Join-Path $Link $name
+		$real = (Resolve-Path -LiteralPath (Join-Path $Dir[0] $name)).Path
+		Remove-Dest $dest
+		try {
+			New-Item -ItemType Junction -Path $dest -Target $real | Out-Null
+			Write-Host "OK $name -> $dest (junction -> $real)"
+		}
+		catch {
+			Copy-Item -Recurse $src $dest
+			Write-Host "OK $name -> $dest (copia: no se pudo crear la junction)"
+		}
+	}
 }
 finally {
 	Remove-Item -Recurse -Force $tmp

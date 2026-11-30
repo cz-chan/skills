@@ -1,15 +1,29 @@
 #!/bin/sh
 # Instala una skill de cz-chan/skills en el proyecto actual.
-#   curl -fsSL https://skills.c12z.io/install.sh | sh -s <skill> [carpeta]
+#   curl -fsSL https://skills.c12z.io/install.sh | sh -s <skill> [carpeta...] [--link <carpeta>]
 # <skill>: ruta dentro de skills/ ("code-mentor", "frontend/react-hooks").
-# [carpeta]: destino, por defecto .claude/skills. Si la skill ya existe, la reemplaza.
+# [carpeta...]: uno o más destinos, por defecto .claude/skills. Si la skill ya existe, la reemplaza.
+# --link <carpeta>: ahí pone un symlink a la copia de la primera carpeta (p. ej. .claude → .agents),
+#   así hay una sola copia para todos los agentes. Si no se puede enlazar, copia.
 set -eu
 
 REPO="cz-chan/skills"
 BRANCH="main"
 
-skill="${1:?uso: sh -s <skill> [carpeta]}"
-dir="${2:-.claude/skills}"
+skill="${1:?uso: sh -s <skill> [carpeta...] [--link <carpeta>]}"
+shift
+# Separa --link del resto; las carpetas quedan en "$@".
+link=""
+n=$#
+while [ "$n" -gt 0 ]; do
+	arg="$1"; shift; n=$((n - 1))
+	if [ "$arg" = "--link" ]; then
+		link="${1:?falta la carpeta de --link}"; shift; n=$((n - 1))
+	else
+		set -- "$@" "$arg"
+	fi
+done
+[ $# -gt 0 ] || set -- .claude/skills
 
 case "$skill" in
 	"" | /* | *..*) echo "skill no válida: $skill" >&2; exit 1 ;;
@@ -37,7 +51,35 @@ awk '
 	{ skip = 0; print }
 ' "$md" >"$md.tmp" && mv "$md.tmp" "$md"
 
-mkdir -p "$dir"
-rm -rf "${dir:?}/$name"
-mv "$tmp/$name" "$dir/"
-echo "✓ $name → $dir/$name"
+# Una sola descarga, copiada a cada destino.
+for dir in "$@"; do
+	mkdir -p "$dir"
+	rm -rf "${dir:?}/$name"
+	cp -R "$tmp/$name" "$dir/"
+	echo "✓ $name → $dir/$name"
+done
+
+if [ -n "$link" ]; then
+	real="${1%/}/$name"
+	# Ruta relativa si ambas lo son (sigue valiendo si se mueve el proyecto); si no, absoluta.
+	case "$link" in /* | *..*) rel=false ;; *) rel=true ;; esac
+	case "$1" in /* | *..*) rel=false ;; esac
+	if $rel; then
+		up=""
+		for seg in $(printf '%s' "${link%/}" | tr / ' '); do
+			[ "$seg" = "." ] || up="../$up"
+		done
+		target="$up$real"
+	else
+		target="$(cd "$1" && pwd)/$name"
+	fi
+	mkdir -p "$link"
+	# Sin barra final: si ya es un symlink, se borra el enlace, no su destino.
+	rm -rf "${link:?}/$name"
+	if ln -s "$target" "$link/$name" 2>/dev/null; then
+		echo "✓ $name → $link/$name (symlink → $real)"
+	else
+		cp -R "$tmp/$name" "$link/"
+		echo "✓ $name → $link/$name (copia: no se pudo crear el symlink)"
+	fi
+fi
