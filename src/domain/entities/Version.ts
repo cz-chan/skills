@@ -4,6 +4,8 @@ export interface Version {
   date: Date;
   subject: string;
   body: string;
+  /** Solo cambió el frontmatter de SKILL.md (enlaces, fechas…): no invalida las pruebas. Lo rellena historyOf. */
+  metadataOnly?: boolean;
 }
 
 /** Commit del repo con los ficheros que tocó. */
