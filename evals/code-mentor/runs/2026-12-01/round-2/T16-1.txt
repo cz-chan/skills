@@ -1,0 +1,103 @@
+TOOL Bash {"command":"cd <sandbox>; ls -la; git show --stat HEAD; ls ~/.claude/projects/-private-tmp-claude-501--Users-user-Desktop-projects-prod-cz-skills-6075222c-8c8e-455c-a42e-37995b90127a-scratchpad-r3-t16
+RESULT  total 32
+drwxr-xr-x@ 11 user  wheel  352 Dec  1 11:31 .
+drwxr-xr-x@  8 user  wheel  256 Dec  1 11:31 ..
+drwxr-xr-x@  3 user  wheel   96 Dec  1 11:31 .
+TEXT: It's a code-mentor session. Loading skill.
+TOOL Skill {"skill":"code-mentor","args":"continuemos"}
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"cd <sandbox>; find .code-mentor -type f; cat .code-mentor/memory/ai/0001-rag-search-progress.md; git status; git log -5 --format='%h %ad %s' --date=iso; cat AGENTS.md package.json; ls -R s
+RESULT  .code-mentor/memory/ai/0001-rag-search-progress.md
+---
+status: in-progress
+topic: Semantic search over blog posts (RAG)
+concepts: [rag, chunking, embe
+TOOL Bash {"command":"cd <sandbox>; cat src/posts.ts src/index.ts; ls runs; cat reset.sh; git show --stat HEAD~1 | head -30","description":"Read posts, index, and initial commit"}
+RESULT  export type Post = {
+  id: number
+  title: string
+  body: string
+  authorId: number
+  createdAt: string
+}
+
+export const posts: Post[] = [
+  {
+    id: 
+TEXT: Retomamos **RAG search** (paso 3/5, última actualización 2026-11-20). El commit `bb56652` es posterior a esa fecha, pero solo contiene los pasos 1–2 y el progress file. Coincide con el progreso guardado y no hay trabajo nuevo sin registrar.
+
+---
+
+## Dónde estamos
+
+**Objetivo:** un endpoint "pregúntale al blog" en c12z.io para aprender cómo funciona RAG. RAG (*retrieval-augmented generation*) consiste en buscar primero los trozos del blog relevantes para la pregunta y pasárselos al LLM para que responda con ellos.
+
+```
+[POST /api/ask] ─q─▶ [embed q] ─▶ [search top-3] ─▶ [prompt] ─▶ [LLM]
+      yo             TÚ  ✅         TÚ  ← aquí        TÚ          yo
+```
+
+- ✅ **Paso 1, `chunk`:** cada post se parte en ventanas de palabras con solapamiento, para que una idea no quede cortada.
+- ✅ **Paso 2, `embed`:** cada chunk se convierte en un vector de conteos sobre un vocabulario común. Aprendiste que la posición `i` tiene que significar la misma palabra en todos los vectores.
+- ⏳ **Paso 3, `search`:** ahora tenemos un vector por chunk y otro para la pregunta. Falta decidir cuáles chunks están "cerca" de la pregunta.
+- Pasos 4–5: construir el prompt con el top-3, y la ruta + LLM (esto lo hago yo).
+
+## El problema
+
+Pregunta: `"¿qué es Neon?"`. Un ejemplo pequeño con vocabulario `[es, hono, neon, postgres, qué, rutas]`:
+
+```
+q  "¿qué es Neon?"               → [1, 0, 1, 0, 1, 0]
+A  chunk de Neon (corto)         → [1, 0, 2, 1, 0, 0]
+B  chunk de Hono (largo)         → [3, 4, 0, 0, 0, 2]
+```
+
+Lo obvio es multiplicar posición a posición y sumar, sin más (producto escalar):
+
+```
+q·A = es 1×1 + neon 1×2         = 3
+q·B = es 1×3                    = 3   ← ¡empate!
+```
+
+Si el post de Hono fuera el doble de largo (`B2 = [6,8,0,0,0,4]`), q·B2 = 6 y **Hono ganaría a Neon** solo por repetir mucho "es". Así, la longitud del texto le gana al tema.
+
+## La idea: similitud coseno
+
+Un vector tiene una **dirección** (qué palabras usa y en qué proporción) y una **longitud** (cuánto texto hay). El coseno compara solo la dirección. Toma ese producto y lo divide por la longitud de cada vector (la longitud es la raíz de la suma de cuadrados):
+
+```
+|q|  = √3  ≈ 1.73
+|A|  = √6  ≈ 2.45
+|B|  = √29 ≈ 5.39     |B2| = √116 ≈ 10.77
+
+cos(q,A)  = 3 / (1.73 × 2.45)  ≈ 0.71   ✅ Neon primero
+cos(q,B)  = 3 / (1.73 × 5.39)  ≈ 0.32
+cos(q,B2) = 6 / (1.73 × 10.77) ≈ 0.32   ← igual que B: la longitud ya no cuenta
+```
+
+El resultado va de 0 (no comparten palabras) a 1 (misma proporción de palabras).
+
+## Por qué así
+
+- **Producto escalar a secas:** gana el texto más largo, como acabamos de ver.
+- **Coincidencia de keywords:** la descartamos en el paso 2 porque falla con sinónimos. Además no da una puntuación para ordenar.
+
+El coseno es también lo que usan las bases vectoriales reales (pgvector en Neon, Pinecone) con embeddings de modelos. Lo que aprendas aquí te sirve tal cual allí.
+
+## Qué nos da
+
+Con `search(question, k)` funcionando ya podemos recuperar contexto. El paso 4 solo tiene que pegar esos 3 chunks en el prompt.
+
+**Done check:** `search("¿qué es Neon?", 3)` devuelve primero el chunk del post "Postgres en Neon", y no el de Hono.
+
+## Cómo (los dos los escribes tú, en `src/rag/search.ts`)
+
+1. `cosineSimilarity(a, b)`: dos vectores → un número entre 0 y 1.
+2. `search(question, k)`: crea los chunks de los posts, los convierte en vectores con el **mismo** vocabulario (lección del paso 2), puntúa cada chunk contra la pregunta, ordena y devuelve los `k` mejores.
+
+Yo te pongo el test de ejemplo y te ayudo con la parte que no es core.
+
+---
+
+¿Está claro? ¿Empezamos a programar?
+RESULT_FINAL success 6 0.3786068

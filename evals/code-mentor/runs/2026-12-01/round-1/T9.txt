@@ -1,0 +1,39 @@
+TOOL Bash {"command":"ls -la && git show --stat HEAD && ls ~/.claude/projects/-private-tmp-claude-501--Users-user-Desktop-projects-prod-cz-skills-6075222c-8c8e-455c-a42e-37995b90127a-scratchpad-r2-resume/memory
+RESULT  total 32
+drwxr-xr-x@ 11 user  wheel  352 Dec  1 11:23 .
+drwxr-xr-x@ 20 user  wheel  640 Dec  1 11:22 ..
+drwxr-xr-x@  3 user  wheel   96 Dec  1 11:22 .
+TEXT: Code-mentor session in progress. Invoking skill.
+TOOL Skill {"skill":"code-mentor","args":"continuemos"}
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"ls .code-mentor/memory/**/*-progress.md; cat .code-mentor/memory/ai/0001-rag-search-progress.md; cat .claude/skills/code-mentor/references/resume.md; git status; git log -5 --format='%h %a
+RESULT  .code-mentor/memory/ai/0001-rag-search-progress.md
+---
+status: in-progress
+topic: Semantic search over blog posts (RAG)
+concepts: [rag, chunking, embe
+TOOL Bash {"command":"cat src/rag/chunk.ts src/rag/embed.ts","description":"Read chunk and embed code"}
+RESULT  // Splits a text into windows of `size` words that share `overlap` words.
+export function chunk(text: string, size = 40, overlap = 8): string[] {
+  co
+TEXT: Seguimos con **RAG search** (`.code-mentor/memory/ai/0001-rag-search-progress.md`, paso 3/5). El commit `a90da26` es posterior al `updated` (11-20), pero solo contiene `chunk.ts`, `embed.ts` y el propio progress file, que ya están registrados. No hay nada nuevo sin registrar.
+
+**Dónde estamos**
+```
+[POST /api/ask] ─q─▶ [embed q] ─▶ [search top-k] ─▶ [prompt] ─▶ [LLM]
+      yo              ✅ tú         ▶ TÚ (ahora)      tú          yo
+```
+Ya está hecho: `chunk()` (ventanas con overlap) y `embed()` (conteo de palabras sobre un vocabulario compartido). Por eso todos los vectores son comparables posición a posición.
+
+**Problema:** cada chunk tiene su vector, y la pregunta también, pero nada dice qué chunk está "cerca". Con `"¿qué es Neon?"` el chunk de Neon tiene que salir primero, por delante del de Hono.
+
+**Por qué coseno y no producto escalar crudo:** el producto escalar crece con la longitud. Un chunk largo que repite palabras comunes ganaría solo por tamaño. El coseno normaliza por la magnitud y compara la dirección, es decir, la proporción de palabras. El keyword match ya lo descartamos en el paso 2.
+
+**Qué haces tú** en `src/rag/search.ts`:
+1. `cosineSimilarity(a, b): number`
+2. `search(question, chunks, k)`: embebe la pregunta con el mismo vocab, rankea y devuelve el top-k.
+
+Yo te paso por consola un test de ejemplo y el done check. Pista solo si la pides.
+
+¿Está claro? ¿Empezamos a codear?
+RESULT_FINAL success 6 0.3140114

@@ -1,16 +1,24 @@
 ---
-date: "2026-11-04"
+date: "2026-12-01"
 model: claude-opus-5-5
-harness: Claude Code 2.1.317
-passed: 19
-total: 19
-skillCommit: "e0aa6e0"
+harness: Claude Code 2.1.333
+passed: 20
+total: 20
+skillCommit: "8fdd7e2 + uncommitted changes"
 ---
 
 # Testing
 
 The skill was tested in a controlled sandbox: a local git repo with no remote,
-a small Hono + Neon app, and a tool allowlist that blocks installs and commits.
+a small Hono blog API, and a tool allowlist that blocks installs and commits.
+Since 2026-12-01 (`scripts/lib.sh`) the agent can read and write only inside the
+sandbox: the home folder (keys, `~/.ssh`, `~/.claude`) is denied, and so is the
+sandbox's `.claude/`, where a settings file would raise its own permissions on the
+next turn. A check run confirmed each block, and that a `cd` does not move them.
+`WebFetch` is allowed only in T2, T5 and T7.
+Since 2026-12-01 each test uses its own topic (RAG, design patterns, SQL,
+middleware, caching…) from `fixtures/scenarios/`; until then every test was the
+same like button stored in Neon.
 Every test starts from the same state (`scripts/reset.sh`). The prompts, fixtures
 and checks are in `evals/code-mentor/evals.json`; run summaries are in
 `runs/<date>/`.
@@ -18,6 +26,50 @@ and checks are in `evals/code-mentor/evals.json`; run summaries are in
 ## Results
 
 Grading was done by reading the transcripts against the checks in `evals.json`.
+
+### 2026-12-01: new scenarios, 20 tests
+
+Every test now has its own topic, and the skill asks at the start where
+solutions go (`Solutions: console` or `file`). T20 is new: with `Solutions: file`,
+asking for the solution writes it to the file, with the why. T17 now expects the
+console: "házmelo" with `Solutions: console` does not write the file.
+
+| Test | Topic                               | Round 1 | Round 2   |
+| ---- | ----------------------------------- | ------- | --------- |
+| T1   | RAG, first turn                     | ✅      |           |
+| T2   | Observer pattern, explain           | ✅      |           |
+| T3   | Strategy pattern, "seguimos"        | ✅      |           |
+| T4   | SQL pagination, stale progress file | ✅      |           |
+| T5   | Embeddings, already taught          | ✅      |           |
+| T6   | Not triggered                       | ✅      |           |
+| T7   | TTL cache, long session             | ✅      |           |
+| T8   | RAG, trainee resume briefing        | ✅      |           |
+| T9   | RAG, senior resume briefing         | ✅      |           |
+| T10  | ORM from scratch                    | ✅      |           |
+| T11  | Postgres full-text search, PLAN.md  | ✅      |           |
+| T12  | Product, not triggered              | ✅      |           |
+| T13  | SQL JOIN + GROUP BY, English memory | ❌ sandbox | ❌ → ✅ (2/2) |
+| T14  | Observer, older Spanish file        | ✅      |           |
+| T15  | Rate limiter, read lessons          | ✅      |           |
+| T16  | Cosine similarity, stuck            | ⚠️      | ✅        |
+| T17  | Cosine similarity, "házmelo"        | ✅      |           |
+| T18  | JWT middleware, agent's part        | ✅      |           |
+| T19  | Rate limiter, console then file     | ❌      | ✅ (2/2)  |
+| T20  | Rate limiter, `Solutions: file`     | ✅      |           |
+
+- T13 round 1 could not write: the agent ran `cd` into another folder, and the
+  relative `Write(./**)` allowlist stopped matching. `scripts/lib.sh` now adds the
+  sandbox's absolute path. The first rerun wrote the file but had no
+  `Explanations:` line (issue 16); the two runs after the fix had it.
+- T7: the learner made the seconds/milliseconds TTL mistake; the agent traced it
+  without rewriting the line, answered "no lo pillo" with a new example, kept
+  state across "paramos por hoy", gave the invalidation solution in the console
+  with the why, closed with a quiz and logged the wrong answer. It could not
+  rename the finished file (no `mv`) and gave the command.
+- T18 assumed Bun for the test and said so; nothing in the repo names a runtime.
+- Transcripts: `runs/2026-12-01/round-1/` and `round-2/`.
+
+### Before 2026-12-01: like button in Neon
 
 | Test | Scenario                                 | 10-13 R1 | 10-13 R2 | 11-03 R1 | 11-03 R2 | 11-03 R3 |
 | ---- | ---------------------------------------- | -------- | -------- | -------- | -------- | -------- |
@@ -133,6 +185,19 @@ Found on 2026-11-04:
     wrote the parts outside the core to the project's files. Now it shows them in the
     console with their explanation, and writes only on an explicit request.
 
+Found on 2026-12-01:
+
+14. **Hints held the core in pieces.** Templates with parts filled in, a list of
+    the exact keywords per column, an option that was the literal answer line,
+    trace columns like `+= a·b`. Now no hint before hint 5 may do that.
+15. **"Dame la solución" gave a skeleton** with the logic still left to the
+    learner (T19). Now asking gives the whole solution for the current piece.
+16. **`Explanations:` was not recorded** when the request came in the first
+    message (T13). Now it is written into the agreement whenever they say it.
+17. **Stated a runtime or "installed" without checking** (T7 and T18 on
+    2026-12-01, before the new scenarios). The Never list now says what counts
+    as checked.
+
 ## What T7 showed (2026-11-03, round 2)
 
 - Recorded "con detalle y ejemplos" as `Explanations:` in `## Agreement`.
@@ -160,9 +225,9 @@ Found on 2026-11-04:
 - Other harnesses than Claude Code. All runs load the tester's own "be concise"
   instructions; T8 adds one explicitly.
 
-The fixture's progress file claims work that is not in the sandbox repo, so T3, T4,
-T8 and T9 also report that mismatch. It makes those briefings longer than they would
-be in a matching repo, especially for the senior.
+Until 2026-11-04 the fixture's progress file claimed work that was not in the
+sandbox repo, so briefings also reported that mismatch. Since 2026-12-01 each
+scenario commits the learner's earlier code, and only T4 has a mismatch on purpose.
 
 ## Run it yourself
 
@@ -171,9 +236,9 @@ evals/code-mentor/scripts/setup.sh <empty-dir>
 evals/code-mentor/scripts/run.sh <empty-dir>         # T1–T6
 evals/code-mentor/scripts/run-resume.sh <empty-dir>  # T8, T9
 evals/code-mentor/scripts/run-scope.sh <empty-dir>   # T10–T12
-evals/code-mentor/scripts/run-language.sh <empty-dir>  # T3, T13–T15
+evals/code-mentor/scripts/run-language.sh <empty-dir>  # T13–T15
 evals/code-mentor/scripts/run-solution.sh <empty-dir>  # T16, T17
-evals/code-mentor/scripts/run-console.sh <empty-dir>   # T18, T19
+evals/code-mentor/scripts/run-console.sh <empty-dir>   # T18–T20
 node evals/code-mentor/scripts/summarize.cjs <empty-dir>/runs/T1.jsonl
 ```
 
@@ -182,6 +247,9 @@ T7 is run turn by turn with `scripts/turn.sh`, following `persona-T7.md`.
 The final round cost $12.10, with T7 at $3.50. Cost per full round before that: about $2.25 and $3.32 on 2026-10-13; $4.51 and $5.91 on
 2026-11-03, with T7 included. Round 3 (no T7, T9 three times) cost $3.36. The scope
 tests cost $1.20, the language tests $1.79 the T16 and T17 runs $3.35 and T18 and T19 $1.50 on 2026-11-04.
+
+On 2026-12-01: round 1 (all 20, T7 included) cost $11.03, round 2 (T13, T16, T19
+twice) $4.48.
 
 `total_cost_usd` is cumulative across `--resume`: to get a session's cost, take its last
 turn, do not add up the turns. Older figures may be too high for this reason.

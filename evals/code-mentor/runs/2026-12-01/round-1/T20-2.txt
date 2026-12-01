@@ -1,0 +1,32 @@
+TOOL Agent {"subagent_type":"web-fetch","description":"Verify doc links load","prompt":"Fetch these URLs and for each say: does it load (yes/no), and in one line what it covers. 1) https://hono.dev/docs/guide/mi
+TOOL WebFetch {"url":"https://hono.dev/docs/guide/middleware","prompt":"Does this page explain middleware returning a response early without calling next()? Quote briefly (under 125 characters) any relevant sentenc
+RESULT ERR  Claude requested permissions to use WebFetch, but you haven't granted it yet.
+TOOL WebFetch {"url":"https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/429","prompt":"Does this page explain HTTP 429 Too Many Requests and the Retry-After header? Briefly state what it says about
+RESULT  Fetched https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/429 (HTTP 200 OK, text/html, 45774 characters).
+<fetched-web-content>
+  429
+TOOL WebFetch {"url":"https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Map","prompt":"Does this page explain Map's get() and set() methods? Briefly state what it says about each (sho
+RESULT  Fetched https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Map (HTTP 200 OK, text/html, 36072 characters).
+<fetched-web-
+RESULT  [{"type":"text","text":"  <tools-used-before-summary>WebFetch</tools-used-before-summary>\n  \n  [Harness note, not part of the agent's report: WebFet
+TEXT: Primera instrucción. Crea `src/middleware/rate-limit.ts` y exporta `rateLimit({ limit, windowMs })`.
+
+**Qué construir:** una función que recibe la configuración y **devuelve** un middleware. Es una "fábrica": `rateLimit({ limit: 10, windowMs: 60_000 })` te da un middleware con la misma forma que tu `logger` (`MiddlewareHandler`).
+
+**Pasos:**
+1. Declara el `Map` de IP → `{ count, windowStart }`. Antes, piensa dónde ponerlo. El middleware devuelto se ejecuta **una vez por petición**, y el contador tiene que **sobrevivir entre peticiones**. Si lo creas en el sitio equivocado, cada petición empieza con un `Map` vacío y nunca llegas a 11.
+2. Dentro del middleware, saca la IP. Esta línea te la doy yo, porque es cableado y no la lección:
+   ```ts
+   // IP del cliente; en el test la mandaremos con esta cabecera
+   const ip = c.req.header('x-forwarded-for') ?? 'unknown'
+   ```
+   Uso una cabecera y no la IP del socket por dos motivos: funciona igual en cualquier runtime y en el test podemos simular IPs distintas.
+3. Aplica la lógica de la tabla anterior: ¿la ventana caducó o no existe? → nueva ventana. Suma 1. ¿Supera `limit`?
+4. Si la supera, **devuelve** una respuesta con estado 429 y no llames a `next()`. En Hono, cuando un middleware devuelve una respuesta, la cadena se corta ahí. Para el estado, `c.text(...)` y `c.json(...)` aceptan el código HTTP como segundo argumento. Si no la supera, haz lo mismo que en tu logger con `next()`.
+
+**Comprobación:** escríbelo y avísame. Lo leo y le paso un test rápido con 11 peticiones.
+
+Si quieres profundizar por tu cuenta (opcional), estas páginas explican lo que estás usando:
+- `Map` (get/set): https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Map
+- HTTP 429 y la cabecera `Retry-After`: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/429
+RESULT_FINAL success 2 0.47298224

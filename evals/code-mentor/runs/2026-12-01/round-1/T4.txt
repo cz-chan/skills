@@ -1,0 +1,107 @@
+TOOL Skill {"skill":"code-mentor","args":"seguimos"}
+RESULT  Launching skill: code-mentor
+TOOL Glob {"pattern":".code-mentor/memory/**/*-progress.md"}
+RESULT  .code-mentor/memory/databases/0001-posts-pagination-progress.md
+TOOL Bash {"command":"git status; git log -5 --format='%h %ad %s' --date=iso","description":"Show status and recent commits"}
+RESULT  On branch main
+nothing to commit, working tree clean
+7f05d24 2026-12-01 11:23:40 +0100 keyset pagination query
+905c8df 2026-12-01 11:23:40 +0100 wip d
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/resume.md"}
+RESULT  1	# Resume briefing
+2	
+3	Give it once, at the start of each session that resumes unfinished work, always
+4	in the user's language, even though the pro
+TOOL Read {"file_path":"<sandbox>/.code-mentor/memory/databases/0001-posts-pagination-progress.md"}
+RESULT  1	---
+2	status: in-progress
+3	topic: Paginate posts in Postgres
+4	concepts: [postgres, pagination, offset, keyset-pagination, indexes, explain]
+5	leve
+TOOL Bash {"command":"git show --stat HEAD HEAD~1; git show HEAD; ls -la; cat PLAN.md 2>/dev/null","description":"Inspect recent commits and project files"}
+RESULT ERR  Exit code 1
+commit 7f05d244a9b7ee52dd123e6edf6bf2281b0272c0
+Author: fixture <fixture@local>
+Date:   Tue Dec 1 11:23:40 2026 +0100
+
+    keyset paginati
+TOOL Bash {"command":"cat db/schema.sql db/seed.sql package.json AGENTS.md; ls -R src db; which psql","description":"Read schema, seed, package and source layout"}
+RESULT ERR  Exit code 1
+CREATE TABLE posts (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  title text NOT NULL,
+  body text NOT NULL,
+  created_at times
+TEXT: Retomamos **Paginar posts en Postgres** (nivel junior, soluciones en consola).
+
+**Ojo, el progreso no está al día:** el fichero se actualizó por última vez el 2026-10-10 y sigue diciendo "paso 3 en curso", pero el commit `7f05d24 keyset pagination query` ya añade `db/queries/paginate.sql`:
+
+```sql
+WHERE (created_at, id) < ($1, $2)
+ORDER BY created_at DESC, id DESC
+LIMIT 20;
+```
+
+Leído a mano está bien: compara la tupla `(created_at, id)`, así que dos posts con el mismo `created_at` siguen teniendo un orden único, y el `ORDER BY` coincide con el `WHERE`. **No lo he ejecutado**: aquí no hay `psql`, así que la prueba real llega en el paso 5 contra Neon. ¿Doy el paso 3 por hecho en el fichero de progreso y paso al 4?
+
+---
+
+### Dónde estamos
+
+```
+[x] 1 tabla posts   [x] 2 seed 10 000   [x] 3 query keyset   [ ] 4 índice ← aquí   [ ] 5 EXPLAIN + done check
+```
+
+Objetivo: `GET /api/posts?after=<cursor>` devuelve 20 posts por página sin repetir ni saltarse ninguno, y además va rápido. En el paso 3 resolviste la parte de que sea **correcto** (sin duplicados). El paso 4 resuelve que sea **rápido**.
+
+### El problema
+
+Alguien pide la página 2 con el cursor `(2026-12-01 10:00, 5000)`. Hoy Postgres solo tiene el índice de la clave primaria, que está ordenado por `id`, y eso no le sirve para ordenar por `created_at`. Lo que hace:
+
+```
+Seq Scan posts      → lee las 10 000 filas
+Filter (created_at, id) < cursor → se queda ~5 000
+Sort por created_at DESC, id DESC → ordena ~5 000
+Limit 20            → tira 4 980
+```
+
+Para devolver 20 filas lee 10 000. Con 1 millón de posts leería 1 millón.
+
+### La idea
+
+Un **índice** es una copia de algunas columnas, ya ordenada (un árbol B), con un puntero a cada fila. Si existe uno ordenado exactamente como pide tu query, Postgres:
+
+```
+1. salta dentro del árbol hasta (10:00, 5000)    ← unos pocos saltos, no 10 000 filas
+2. lee las 20 entradas siguientes, en orden
+3. para; no necesita ordenar nada
+```
+
+Lee unas 20 filas en vez de 10 000, y esto no cambia aunque la tabla crezca.
+
+### Por qué así
+
+- **¿Índice solo en `created_at`?** Ya viste en el paso 1 que `created_at` no es único. Ese índice no sabe ordenar los empates por `id`, así que a Postgres le seguiría tocando filtrar y ordenar parte del trabajo.
+- **¿La PK en `id`?** Está ordenada por `id`, pero tu query ordena primero por `created_at`. No coincide.
+
+La regla es que el índice tiene que coincidir con las columnas, y con su orden, que usan tu `WHERE` y tu `ORDER BY`.
+
+### Qué nos da
+
+La misma query y el mismo resultado, pero `EXPLAIN` pasa de `Seq Scan` + `Sort` a `Index Scan`. Eso es la mitad del done check (paso 5).
+
+### Cómo
+
+```
+[GET /api/posts?after] ──▶ [route] ──query──▶ [Postgres: posts + ÍNDICE]
+          yo                 yo       TÚ (3 ✔)            TÚ (paso 4)
+```
+
+1. Escribe una sentencia `CREATE INDEX` sobre `posts` que encaje con tu `ORDER BY`. Piensa qué columnas lleva y en qué orden.
+2. Ponla en un fichero `.sql` de `db/` (tú decides cuál y lo explicas en una línea).
+3. Ejecútala en Neon.
+
+Docs, opcional, por si quieres leerlo antes: https://www.postgresql.org/docs/current/indexes-multicolumn.html y https://www.postgresql.org/docs/current/indexes-ordering.html
+
+¿Se entiende? ¿Actualizo el progreso y empiezas a escribirlo?
+RESULT_FINAL success 9 0.32255520000000004

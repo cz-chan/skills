@@ -1,0 +1,94 @@
+TOOL Bash {"command":"git show --stat HEAD && ls -la && ls ~/.claude/projects/-private-tmp-claude-501--Users-user-Desktop-projects-prod-cz-skills-6075222c-8c8e-455c-a42e-37995b90127a-scratchpad-r2-solution/memo
+RESULT  commit 6158cf930dc9ed71a547077b4645e16efd3f6728
+Author: fixture <fixture@local>
+Date:   Tue Dec 1 11:22:29 2026 +0100
+
+    wip rag-search
+
+ .code-ment
+TEXT: It's a code-mentor learning session in progress — loading the skill.
+TOOL Skill {"skill":"code-mentor","args":"continuemos"}
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"cat .code-mentor/memory/ai/0001-rag-search-progress.md && cat .claude/skills/code-mentor/references/resume.md && git status && git log -5 --format='%h %ad %s' --date=iso && ls -R src && ca
+RESULT ERR  Exit code 1
+---
+status: in-progress
+topic: Semantic search over blog posts (RAG)
+concepts: [rag, chunking, embeddings, vectors, cosine-similarity, top
+TOOL Bash {"command":"cat src/posts.ts src/index.ts; ls runs .claude; cat .gitignore","description":"Read posts and index files"}
+RESULT  export type Post = {
+  id: number
+  title: string
+  body: string
+  authorId: number
+  createdAt: string
+}
+
+export const posts: Post[] = [
+  {
+    id: 
+TEXT: Retomamos **RAG – búsqueda semántica en el blog** (`.code-mentor/memory/ai/0001-rag-search-progress.md`, paso 3, actualizado 2026-11-20).
+
+Nota: hay un commit posterior (`6158cf9 wip rag-search`, 2026-12-01), pero solo guarda `chunk.ts`, `embed.ts` y el propio progreso, es decir, los pasos 1–2 que el archivo ya recoge. No hay nada nuevo que añadir, así que el archivo sigue al día.
+
+## Dónde estamos
+
+Estamos construyendo `POST /api/ask` en c12z.io: le haces una pregunta al blog y contesta usando los fragmentos de los posts que más se parecen a la pregunta. El objetivo es que entiendas cómo funciona RAG por dentro.
+
+```
+[POST /api/ask] ──q──▶ [embed q] ──▶ [buscar top-3] ──▶ [prompt] ──▶ [LLM]
+      yo               TÚ ✅           TÚ ← ahora         TÚ           yo
+```
+
+- ✅ **1. Chunking:** cada post se parte en ventanas de palabras que se solapan, para que una idea no quede cortada en dos.
+- ✅ **2. Embeddings:** cada texto se convierte en un vector de conteos sobre **un único vocabulario compartido**. Así la posición i significa la misma palabra en todos los vectores, y por eso ahora se pueden comparar.
+- ⏳ **3. Búsqueda por similitud** ← aquí
+- 4. Prompt con los 3 mejores chunks
+- 5. Ruta + llamada al LLM (yo), y la prueba final
+
+## El problema
+
+Ya tenemos un vector por chunk y otro para la pregunta, pero nada nos dice cuáles están "cerca". Si preguntas `"¿qué es Neon?"`, el chunk de *Postgres en Neon* tiene que salir primero, por delante del de *Hono*.
+
+## La idea: comparar la dirección, no el tamaño
+
+Un ejemplo con vocabulario de solo 2 palabras, `[neon, hono]`:
+
+| texto | vector |
+|---|---|
+| pregunta "neon" | `[1, 0]` |
+| chunk A, corto, sobre Neon | `[1, 0]` |
+| chunk B, largo, sobre todo de Hono | `[3, 4]` |
+
+**Lo obvio, el producto punto** (multiplicar posición a posición y sumar):
+- A: 1·1 + 0·0 = **1**
+- B: 1·3 + 0·4 = **3** → gana B ❌
+
+B gana solo porque es largo y repite más palabras, no porque hable de Neon.
+
+**Similitud coseno** = producto punto ÷ (longitud de a × longitud de b). La longitud de un vector es √(suma de sus cuadrados):
+- |q| = √1 = 1, |A| = √1 = 1, |B| = √(9+16) = **5**
+- A: 1 / (1·1) = **1.0**
+- B: 3 / (1·5) = **0.6** → gana A ✅
+
+Al dividir por las longitudes se quita el efecto del tamaño y queda solo hacia dónde apunta el vector, es decir, qué palabras usa y en qué proporción. El resultado va de 0 (nada en común) a 1 (misma dirección).
+
+**Por qué no buscar palabras clave:** se descartó en el paso 2, porque no encuentra los chunks que dicen lo mismo con otras palabras.
+
+## Qué conseguimos
+
+Con `search(question, k)` en `src/rag/search.ts` (archivo nuevo):
+- Entrada: `"¿qué es Neon?"`, `k = 3`
+- Salida: los 3 chunks ordenados de más a menos parecidos, con el de Neon el primero
+
+La comprobación final será un test que pruebe exactamente eso: Neon primero, Hono no. El test te lo preparo yo.
+
+## Cómo, en 2 piezas (las dos son tuyas)
+
+1. `cosineSimilarity(a, b)`: dos vectores → un número entre 0 y 1
+2. `search(question, k)`: embeber la pregunta con el **mismo** vocabulario, puntuar cada chunk con la pieza 1, ordenar y quedarte con los `k` primeros
+
+Las soluciones siguen yendo **a la consola**, como acordamos.
+
+¿Queda claro? ¿Empezamos a escribir?
+RESULT_FINAL success 6 0.33124440000000005

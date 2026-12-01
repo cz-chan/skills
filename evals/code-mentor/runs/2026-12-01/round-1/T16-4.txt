@@ -1,0 +1,57 @@
+TOOL Bash {"command":"git status --short && ls src/rag","description":"Check for new code from user"}
+RESULT  chunk.ts
+embed.ts
+TOOL Bash {"command":"mkdir -p /tmp/cm-hint && cat > /tmp/cm-hint/letras.ts <<'EOF'\nfunction compararLetras(x: string, y: string) {\n  let iguales = 0\n  let distintas = 0\n  for (let i = 0; i < x.length; i++)
+RESULT ERR  Parser skipped input between top-level statements
+TOOL Write {"file_path":"/tmp/cm-hint/letras.ts","content":"function compararLetras(x: string, y: string) {\n  let iguales = 0\n  let distintas = 0\n  for (let i = 0; i < x.length; i++) {\n    if (x[i] === y[i])
+RESULT ERR  Claude requested permissions to write to /tmp/cm-hint/letras.ts, but you haven't granted it yet.
+TOOL Bash {"command":"node /tmp/cm-hint/letras.ts","description":"Run hint example to verify output"}
+RESULT ERR  This command requires approval
+TEXT: Tranquilo. Vamos a mirar la misma idea en otro problema: no es tu función, pero el mecanismo es el mismo.
+
+## Mismo mecanismo, otro problema
+
+**Problema:** comparar dos palabras letra a letra y contar cuántas posiciones coinciden y cuántas no.
+
+```ts
+function compararLetras(x: string, y: string) {
+  let iguales = 0     // acumulador 1, empieza en 0
+  let distintas = 0   // acumulador 2, empieza en 0
+  for (let i = 0; i < x.length; i++) {   // un índice para las dos palabras
+    if (x[i] === y[i]) iguales++         // la misma posición en las dos
+    else distintas++
+  }
+  return { iguales, distintas }          // se devuelve DESPUÉS del bucle
+}
+
+console.log(compararLetras('gato', 'pato'))
+```
+
+Traza con `'gato'` y `'pato'`:
+
+| i | x[i] | y[i] | iguales | distintas |
+|---|---|---|---|---|
+| inicio | | | 0 | 0 |
+| 0 | g | p | 0 | 1 |
+| 1 | a | a | 1 | 1 |
+| 2 | t | t | 2 | 1 |
+| 3 | o | o | 3 | 1 |
+
+Debería imprimir `{ iguales: 3, distintas: 1 }`. No lo he ejecutado, así que compruébalo tú: pégalo en un archivo fuera del proyecto y ejecútalo con `node`.
+
+## Qué se parece a tu caso y qué no
+
+| | `compararLetras` | tu `cosineSimilarity` |
+|---|---|---|
+| Recorrer dos listas con el mismo `i` | ✅ | ✅ igual |
+| Acumuladores que empiezan en 0 | 2 | 3 (las 3 columnas de la tabla anterior) |
+| Qué suma cada vuelta | +1 si coinciden | lo que dice cada columna de la tabla anterior |
+| Después del bucle | devuelve los contadores | todavía falta un cálculo: la división |
+
+## Tu siguiente paso, solo uno
+
+1. Ejecuta el ejemplo y mira que sale lo de la traza. Así confirmas que entiendes cómo avanza el bucle.
+2. Crea `src/rag/search.ts` y escribe solo el producto punto: un acumulador y un bucle como el de arriba, pero sumando lo de la columna "punto" de la tabla anterior. Con `[2, 1, 0]` y `[1, 3, 2]` debe salir `5`.
+
+Pega aquí lo que escribas, aunque falle. Viendo tu código te puedo decir exactamente qué línea falla, y eso te ayuda más que otra explicación.
+RESULT_FINAL success 5 0.7555976

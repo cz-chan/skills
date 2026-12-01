@@ -16,6 +16,7 @@ mkdir -p src .claude/skills runs
 cp "$EVALS/fixtures/project-AGENTS.md" AGENTS.md
 cp "$EVALS/fixtures/project-package.json" package.json
 cp "$EVALS/fixtures/project-index.ts" src/index.ts
+cp "$EVALS/fixtures/project-posts.ts" src/posts.ts
 cp -r "$SKILL" .claude/skills/
 cp "$EVALS/scripts/reset.sh" reset.sh && chmod +x reset.sh
 printf 'runs/\n' > .gitignore

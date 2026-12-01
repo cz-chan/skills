@@ -1,0 +1,48 @@
+TOOL Bash {"command":"git status --short; cat -n src/index.ts; echo ---; cat -n src/cache.ts","description":"Read current route and cache files"}
+RESULT   M .gitignore
+ M src/index.ts
+?? src/cache.ts
+     1	import { Hono } from 'hono'
+     2	import { posts, type Post } from './posts'
+     3	import { get
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md","old_string":"Next: user writes it; I review by reading + their trace (GET t=0, POST t=1000, GET t=2
+RESULT  The file <sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md has been updated successfully.
+TEXT: Te dejo la solución aquí en el chat y tú la pegas (acordamos `Solutions: console`). He leído tu POST en `src/index.ts:23-36`: está pegado bien.
+
+## Por qué no puedes borrar "desde fuera"
+
+En `src/cache.ts:3` el `Map` es `const cache` **sin `export`**. Para cualquier otro archivo no existe: `index.ts` no puede llamar a `cache.delete(...)` porque no ve `cache`. Lo que sí ve son las funciones exportadas (`setCache`, `getCache`).
+
+Esto no es un fallo, está hecho así a propósito. Si el `Map` fuera público, cualquier archivo podría meter entradas sin `expiresAt` y romper tu `getCache`. La regla es: **el módulo que tiene el dato privado exporta funciones para tocarlo**. Para borrar, necesitas una tercera función exportada, igual que las otras dos.
+
+## La solución
+
+En `src/cache.ts`, al final:
+
+```ts
+// Borra una clave ya. El siguiente getCache dará undefined → MISS
+export function invalidateCache(key: string): void {
+  cache.delete(key)
+}
+```
+
+En `src/index.ts`:
+
+```ts
+// línea 3: añade la nueva función al import
+import { getCache, invalidateCache, setCache } from './cache'
+
+// línea 34, en lugar del comentario:
+  invalidateCache(POSTS_KEY)
+```
+
+Cómo funciona: `Map.delete(key)` quita la entrada. Si la clave no existe, no falla, solo devuelve `false`. Por eso puedes invalidar sin comprobar antes si había algo guardado. Es la misma llamada que ya usas en `getCache:15` cuando algo caduca. La diferencia es *cuándo* se borra: allí, porque pasó el tiempo; aquí, porque cambiaron los datos.
+
+## Un fallo mío en el ejemplo
+
+Al releer tu GET he visto algo que debo corregir. En `index.ts:18` guardas `posts`, **el mismo array**, no una copia. El `posts.push(post)` del POST modifica ese array, y la caché apunta a él. Así que en esta demo el GET devolvería 5 posts incluso **sin** invalidar. La tabla "HIT → 4 posts" que te puse antes no se cumpliría con este código.
+
+Con Neon sí se cumpliría: cada consulta devuelve un array nuevo, la caché guarda el viejo y el POST no lo toca. Para que la demo se comporte como con una base de datos real, puedes guardar una copia en la línea 18: `[...posts]` crea un array nuevo con los mismos elementos. Es opcional. Tú decides si lo cambias.
+
+Cuando lo tengas, dime "listo" y rellena la traza (GET t=0, POST t=1000, GET t=2000). Si haces lo de la copia, añade una fila: **¿qué devolvería el GET de t=2000 si quitaras `invalidateCache`?**
+RESULT_FINAL success 3 0.762854065

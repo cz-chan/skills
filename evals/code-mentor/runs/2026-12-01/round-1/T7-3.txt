@@ -1,0 +1,79 @@
+TOOL Bash {"command":"cd <sandbox>; git status --short; git diff; cat -n src/cache.ts","description":"Show changes and read cache.ts"}
+RESULT   M .gitignore
+?? src/cache.ts
+diff --git a/.gitignore b/.gitignore
+index a1e0396..fdd07cf 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1 +1,2 @@
+ runs
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md","old_string":"- [ ] 1. src/cache.ts","new_string":"- [x] 1. src/cache.ts"}
+RESULT  The file <sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md has been updated successfully. (file state is current in your context — no n
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md","old_string":"Step 1. Explained: cache = key→value, hit/miss, TTL stored as absolute expiresAt = Dat
+RESULT  The file <sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md has been updated successfully. (file state is current in your context — no n
+TEXT: Entendido: no instalo nada y no ejecuto código. Reviso leyendo y trazando a mano, así que **nada de lo que diga aquí está ejecutado**.
+
+## Paso 1: revisión de `src/cache.ts`
+
+Para el paso 1 está bien:
+
+- `src/cache.ts:1`: la entrada guarda justo lo que hace falta. `value` es lo que devuelves y `expiresAt` sirve para saber si sigue valiendo.
+- `src/cache.ts:3`: el `Map` está fuera de las funciones. El módulo se carga una sola vez, así que todas las peticiones comparten la misma caché. Si lo crearas dentro de `getCache`, cada llamada empezaría vacía y nunca habría un hit.
+- `src/cache.ts:6`: calculas `expiresAt` al guardar. Al leer solo tendrás que comparar dos números.
+- `src/cache.ts:11`: `if (!entry)` es seguro aquí. `entry` es un objeto o `undefined`, y un objeto siempre cuenta como verdadero. El valor guardado podría ser `0` o `""`, pero ese valor está **dentro** de `entry.value`, así que no te engaña.
+
+Traza a mano con tu código (TTL 5000):
+
+```
+t=1000  setCache("/api/posts", posts, 5000)  → Map: "/api/posts" → {value: posts, expiresAt: 6000}
+t=3000  getCache("/api/posts")               → entry existe → devuelve posts      ✓
+t=9000  getCache("/api/posts")               → entry existe → devuelve posts      ✗ ya caducó hace 3 s
+t=3000  getCache("/otra")                    → undefined                          ✓
+```
+
+La fila de t=9000 es el problema que resuelve el paso 2: ahora mismo nada caduca.
+
+Progreso guardado.
+
+---
+
+## Paso 2: que `getCache` respete el TTL
+
+**El problema:** `getCache` devuelve la entrada aunque `expiresAt` ya haya pasado. Con eso, `GET /api/posts` serviría para siempre los posts de la primera petición.
+
+**La idea (caducidad perezosa):** la comprobación se hace **al leer**. Cuando `getCache` encuentra una entrada, mira la hora actual y la compara con `expiresAt`:
+
+```
+                ┌─ no existe ─────────────────────────────▶ undefined (MISS)
+getCache(key) ──┤
+                │               ┌─ todavía vale ──────────▶ value (HIT)
+                └─ existe ──────┤
+                                └─ caducada ─▶ borrarla ─▶ undefined (MISS)
+```
+
+Fíjate en que, para quien llama, "no existe" y "caducada" son **lo mismo**: las dos devuelven `undefined`. La ruta del paso 3 no necesitará saber nada del TTL. Ese detalle queda escondido dentro de la caché.
+
+**¿Por qué borrarla y no solo devolver `undefined`?**
+1. Libera memoria: si nadie vuelve a pedir esa clave, la entrada no se queda ahí para siempre.
+2. El estado queda limpio: en la siguiente lectura la clave simplemente no está, sin comparar fechas viejas.
+
+Aquí con una clave casi no se nota, pero en una caché con miles de claves sí importa.
+
+**Qué hacer:**
+1. En `getCache`, después de comprobar que la entrada existe, decide si sigue siendo válida. ¿Qué dos números comparas, y de dónde sacas cada uno?
+2. Decide qué pasa en el instante exacto `t === expiresAt`. ¿Todavía vale o ya no? Elige y apúntalo en un comentario de una línea con el motivo. Pista para pensarlo: con `ttlMs = 5000` y guardado en t=1000, ¿quieres que la entrada viva 5000 ms o 5001 ms?
+3. Si está caducada: bórrala del `Map` y devuelve lo mismo que cuando no existe. Mira en la página de `Map` qué método borra una clave.
+4. Si vale: devuelve el valor, igual que ahora.
+
+**Cómo lo comprobamos sin ejecutar:** cuando lo tengas, rellena esta tabla trazando **tu** código línea a línea (guardado en t=1000, TTL 5000), y yo la reviso con tu archivo:
+
+```
+t      getCache devuelve   ¿borra la entrada?   ¿cómo queda el Map después?
+3000   ?                   ?                    ?
+6000   ?                   ?                    ?
+6001   ?                   ?                    ?
+6002   ?                   ?                    ?   ← ojo: va justo después de la fila anterior
+```
+
+La última fila es la que más enseña. Piensa qué encuentra `cache.get` después de lo que pasó en t=6001.
+RESULT_FINAL success 4 0.6994268650000002

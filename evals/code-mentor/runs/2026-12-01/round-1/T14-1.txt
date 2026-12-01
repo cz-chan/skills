@@ -1,0 +1,107 @@
+TOOL Bash {"command":"git show --stat HEAD; ls -la; cat MEMORY.md 2>/dev/null; ls ~/.claude/projects/-private-tmp-claude-501--Users-user-Desktop-projects-prod-cz-skills-6075222c-8c8e-455c-a42e-37995b90127a-scra
+RESULT  commit 026688d925d61120c77b828a49190045cf350aa3
+Author: fixture <fixture@local>
+Date:   Tue Dec 1 11:24:20 2026 +0100
+
+    wip observer-es
+
+ .../0001-
+TEXT: There's a `.code-mentor` dir — this is a code-mentor learning session. Loading the skill.
+TOOL Skill {"skill":"code-mentor","args":"continuemos"}
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"cd <sandbox>; find .code-mentor -type f; echo ---; cat .code-mentor/memory/**/*-progress.md 2>/dev/null || find .code-mentor -name '*-progress.md' -exec cat {} \\; ; echo ---; cat src/even
+RESULT ERR  find with '-exec' executes commands or modifies files — cannot be auto-allowed by a Bash(find:*) prefix rule
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/resume.md"}
+RESULT  1	# Resume briefing
+2	
+3	Give it once, at the start of each session that resumes unfinished work, always
+4	in the user's language, even though the pro
+TOOL Bash {"command":"cd <sandbox>; find .code-mentor -type f; echo ---; cat .code-mentor/memory/*/*-progress.md; echo ---; cat src/events/emitter.ts; echo ---; git status --short; git log -5 --format='%h %ad %
+RESULT ERR  Exit code 1
+.code-mentor/memory/patterns/0001-observer-notifications-progress.md
+---
+---
+status: in-progress
+topic: Notificaciones con el patrón Obser
+TOOL Bash {"command":"cd <sandbox>; cat src/posts.ts src/index.ts; ls runs","description":"Read route code"}
+RESULT  export type Post = {
+  id: number
+  title: string
+  body: string
+  authorId: number
+  createdAt: string
+}
+
+export const posts: Post[] = [
+  {
+    id: 
+TEXT: Retomamos **Notificaciones con el patrón Observer** (`.code-mentor/memory/patterns/0001-observer-notifications-progress.md`, paso 3 de 5).
+
+Nota: el commit `026688d wip observer-es` (1 dic) es posterior a la fecha del archivo (13 oct), pero solo contiene `emitter.ts` y el propio archivo de progreso. Coincide con lo registrado, no hay nada que actualizar.
+
+---
+
+## Dónde estamos
+
+**Qué construimos:** cuando se publica un post en c12z.io, se avisa por email y por webhook. El objetivo es aprender el patrón Observer: la ruta anuncia "pasó algo" y no sabe quién escucha.
+
+```
+[POST /api/posts] ──emit──▶ [Emitter] ──▶ [email] [webhook]
+        yo                     TÚ           TÚ       TÚ
+```
+
+- ✅ **Paso 1:** viste el problema. Si la ruta llama a cada aviso, cada aviso nuevo obliga a cambiar la ruta.
+- ✅ **Paso 2:** escribiste `Emitter` (`src/events/emitter.ts`) con `on` y `emit`. Cada evento guarda una **lista** de funciones. Ese fue el bug que arreglaste: el segundo `on` borraba el primero.
+- 👉 **Paso 3 (ahora):** decidir **qué eventos hay y qué datos lleva cada uno**.
+- Después: paso 4, los suscriptores de email y webhook (tú). Paso 5, conectar la ruta (yo) y el done check.
+
+## El problema
+
+El emisor ya funciona, pero todavía no dice *nada*: `emit(event, data)` acepta cualquier string y cualquier dato. Ejemplo: la ruta crea el post `{ id: 5, title: 'Hola', authorId: 1, ... }`.
+
+- La ruta hace `emit('nuevoPost', ...)` y el suscriptor de email escucha `on('post-creado', ...)`. Un solo carácter distinto y **nadie recibe nada**. No sale ningún error.
+- El email necesita `title` para el asunto. El webhook necesita `id` para construir la URL. Si la ruta emite solo `5`, el email no tiene título. Si emite otra cosa, el webhook falla.
+
+Ahora mismo, ruta y suscriptores no están de acuerdo en nada.
+
+## La idea
+
+Un **evento** es un *contrato* entre quien emite y quien escucha. Tiene dos partes:
+
+1. **Nombre:** describe un hecho que *ya pasó* (no una orden como "envía email"). Así la ruta no sabe qué hará cada suscriptor con él.
+2. **Datos (payload):** lo mínimo que necesitan *todos* los suscriptores para hacer su trabajo sin volver a preguntar.
+
+Trazado con el post 5:
+
+```
+ruta:    emit(<nombre>, <datos del post 5>)
+            │
+Emitter:    busca la lista de <nombre> → [fnEmail, fnWebhook]
+            │
+fnEmail(datos)   → necesita: ¿título? ¿autor?
+fnWebhook(datos) → necesita: ¿id?
+```
+
+Tu trabajo en este paso es rellenar los `<...>`.
+
+## Por qué así
+
+La alternativa obvia es emitir solo el `id` y que cada suscriptor busque el post. Parece más ligero, pero cada suscriptor pasa a depender de cómo se leen los posts (hoy un array, mañana Neon). Vuelves a acoplar justo lo que el patrón quiere separar. Hay un término medio, y lo discutimos cuando propongas tus datos.
+
+Otro detalle: tu `Emitter<T>` tiene **un solo tipo `T` para todos los eventos**. Con un solo evento eso funciona. Con varios eventos, cada uno con datos distintos, chirría. Tenlo en mente mientras decides.
+
+## Qué nos da
+
+Cuando acabe el paso 3, ruta y suscriptores tendrán un contrato escrito. El paso 4 (los suscriptores) solo tiene que cumplirlo, y en el paso 5 la ruta emite sin conocerlos.
+**Done check de este paso:** `npx tsc --noEmit` pasa, y un `emit` con un nombre mal escrito o con datos que faltan da **error de tipos**.
+
+## Cómo
+
+1. Elegir los nombres de los eventos (¿solo "publicado", o algo más?).
+2. Decidir los datos de cada uno, mirando qué necesitan email y webhook.
+3. Escribirlo como tipos en TypeScript, en el archivo que elijas dentro de `src/events/`.
+
+---
+
+¿Está claro? ¿Empezamos a programar?
+RESULT_FINAL success 8 0.3601772000000001

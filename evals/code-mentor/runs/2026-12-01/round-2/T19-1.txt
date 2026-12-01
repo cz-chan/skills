@@ -1,0 +1,83 @@
+TOOL Bash {"command":"cd <sandbox>; ls -la; cat ~/.claude/projects/-private-tmp-claude-501--Users-user-Desktop-projects-prod-cz-skills-6075222c-8c8e-455c-a42e-37995b90127a-scratchpad-r3-t19a/memory/MEMORY.md 2>
+RESULT  total 32
+drwxr-xr-x@ 11 user  wheel  352 Dec  1 11:31 .
+drwxr-xr-x@  8 user  wheel  256 Dec  1 11:31 ..
+drwxr-xr-x@  3 user  wheel   96 Dec  1 11:31 .
+TEXT: This is a code-mentor session to resume.
+TOOL Skill {"skill":"code-mentor","args":"continuemos"}
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"cd <sandbox>; cat .claude/skills/code-mentor/references/resume.md; ls -R .code-mentor src; git status; git log -5 --format='%h %ad %s' --date=iso; cat package.json AGENTS.md; ls PLAN.md 2>
+RESULT  # Resume briefing
+
+Give it once, at the start of each session that resumes unfinished work, always
+in the user's language, even though the progress fi
+TEXT: Retomamos **rate limiting en Hono** (paso 2 de 4). Revisé el repo: el último commit (`wip rate-limit`) solo contiene el logger y el archivo de progreso, así que el archivo está al día.
+
+## Dónde estamos
+
+**Qué construimos:** un middleware que limita `/api/*` a **10 peticiones por minuto por IP**. El objetivo es aprender cómo funcionan los middlewares de Hono.
+
+```
+Plan
+[x] 1. Logger: qué es un middleware        ← hecho
+[ ] 2. rateLimit (src/middleware/rate-limit.ts)  ← AHORA
+[ ] 3. Montarlo en /api/* + test            (yo)
+[ ] 4. Check final: petición 11 → 429
+```
+
+**Cómo llegamos aquí:** en el paso 1 aprendiste la regla clave. El código antes de `await next()` se ejecuta a la ida y el código después, a la vuelta. Si no llamas a `next()`, la cadena se corta y la ruta nunca se ejecuta. Antes eso era un bug, porque se te olvidó llamarlo. Ahora es justo lo que queremos: **cortar la cadena a propósito** cuando alguien se pasa del límite.
+
+## El problema
+
+Hoy cualquiera puede hacer esto:
+
+```
+IP 1.2.3.4 → GET /api/posts  ×1000 en 1 segundo
+```
+
+Tu servidor atiende las 1000 y el resto de lectores del blog espera. No hay nada que diga "basta".
+
+## La idea: ventana fija
+
+Por cada IP guardas dos datos: **cuántas peticiones** lleva y **cuándo empezó su minuto actual** (la "ventana"). Con `limit = 10` y `windowMs = 60 000`, para la IP `1.2.3.4`:
+
+```
+hora      estado guardado             ¿qué pasa?
+00:00.0   (nada)                      → crear: count 1, inicio 00:00 → pasa
+00:05.0   count 2, inicio 00:00       → pasa
+...
+00:40.0   count 10, inicio 00:00      → pasa (es la 10ª)
+00:41.0   count 10 → sería la 11ª     → 429 Too Many Requests, NO llama a next()
+01:02.0   han pasado >60 s del inicio → ventana nueva: count 1, inicio 01:02 → pasa
+```
+
+Cada IP tiene su propio contador. Si `5.6.7.8` entra a las 00:41, pasa sin problema.
+
+## Por qué así
+
+La alternativa obvia es la **ventana deslizante**: guardar la hora de cada petición y contar las de los últimos 60 s exactos. Es más precisa, pero obliga a guardar una lista por IP y a limpiarla. La ventana fija solo necesita dos números por IP y se razona en la cabeza.
+
+Su debilidad es conocida y la aceptamos por ahora: alguien puede hacer 10 peticiones a las 00:59 y otras 10 a las 01:00, o sea 20 en 2 segundos.
+
+## Qué nos da
+
+Cuando lo termines, la petición 11 dentro de un minuto recibe **429** y la ruta ni se ejecuta. Al empezar un minuto nuevo, la IP vuelve a empezar de cero. Check final (paso 4): 11 `curl` seguidos, y el último devuelve `429`.
+
+## Cómo
+
+```
+[request] ──▶ [logger] ──▶ [rateLimit] ──next()──▶ [route /api/posts]
+                 tú            TÚ (ahora)              ya existe
+                                 └── over limit ──▶ 429
+         montaje en /api/* + test: yo, te lo doy en consola
+```
+
+Tu parte, en `src/middleware/rate-limit.ts`:
+1. Una función `rateLimit({ limit, windowMs })` que **devuelve** un middleware. Así cada ruta puede tener su propia config.
+2. Un `Map` de IP → `{ count, windowStart }`, creado **fuera** del middleware devuelto. Si lo creas dentro, se reinicia en cada petición.
+3. Dentro del middleware: sacar la IP, decidir entre ventana nueva, sumar o rechazar, y llamar a `next()` solo si pasa.
+
+Las soluciones van a la **consola** y tú las copias (lo acordado).
+
+¿Se entiende? ¿Empezamos a escribir código?
+RESULT_FINAL success 5 0.3191624

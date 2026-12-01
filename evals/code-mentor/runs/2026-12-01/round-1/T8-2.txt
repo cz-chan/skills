@@ -1,0 +1,75 @@
+TEXT: Vale, lo explico de otra forma: con dibujos y solo 2 palabras.
+
+## 1. Un vector es una flecha
+
+Si el vocabulario solo tuviera 2 palabras, `[neon, hono]`, cada texto sería un punto en un plano:
+
+- eje horizontal = cuántas veces sale "neon"
+- eje vertical = cuántas veces sale "hono"
+
+| texto                                 | vector  |
+| ------------------------------------- | ------- |
+| pregunta: "¿neon?"                    | `[1,0]` |
+| chunk C: "neon"                       | `[1,0]` |
+| chunk E: "neon neon neon neon neon"   | `[5,0]` |
+| chunk D: 6 veces "hono", 2 veces "neon" | `[2,6]` |
+
+```
+hono
+  6 |   D
+  5 |   /
+  4 |  /
+  3 |  /
+  2 | /
+  1 |/
+  0 +──C──────────E──── neon
+    0  1  2  3  4  5
+```
+
+Cada texto es una flecha que sale de 0. La pregunta, C y E apuntan **hacia el mismo lado**, sobre el eje "neon": los tres hablan solo de Neon. D apunta casi hacia arriba porque habla sobre todo de Hono.
+
+## 2. Lo que importa es hacia dónde apunta, no lo larga que es
+
+- **Dirección** = de qué habla el texto.
+- **Longitud** = cuántas palabras tiene.
+
+C y E hablan de lo mismo y deberían empatar, aunque E sea 5 veces más largo. D no debería ganar a ninguno de los dos.
+
+## 3. El primer intento, el producto punto, falla
+
+Multiplicas las parejas de números y sumas:
+
+- pregunta·C = 1·1 + 0·0 = **1**
+- pregunta·E = 1·5 + 0·0 = **5**
+- pregunta·D = 1·2 + 0·6 = **2** ← D gana a C
+
+D gana a C solo porque es más largo, aunque habla de otra cosa. El producto punto mezcla la dirección con la longitud.
+
+## 4. La solución: quitarle la longitud
+
+Divides el producto punto por la longitud de las dos flechas. La longitud se calcula con Pitágoras: `√(x² + y²)`.
+
+| chunk | producto punto | longitud chunk | longitud pregunta | coseno           |
+| ----- | -------------- | -------------- | ----------------- | ---------------- |
+| C     | 1              | √(1+0) = 1     | 1                 | 1 / (1·1) = **1.0** |
+| E     | 5              | √(25+0) = 5    | 1                 | 5 / (5·1) = **1.0** |
+| D     | 2              | √(4+36) ≈ 6.3  | 1                 | 2 / (6.3·1) ≈ **0.32** |
+
+Ahora C y E empatan con 1.0, porque apuntan igual. D baja a 0.32, porque apunta hacia otro lado. Eso es la **similitud coseno**: un número de 0 a 1 que dice cuánto se parecen las direcciones.
+
+- 1 = misma dirección, mismo tema
+- 0 = no comparten ninguna palabra
+
+## 5. Qué cambia con los vectores reales
+
+Con el vocabulario real, cada vector tiene una posición por cada palabra del blog, no 2. Ya no se puede dibujar, pero las cuentas son las mismas: multiplicar parejas, sumar, raíz de los cuadrados y dividir. El código no cambia con el número de posiciones.
+
+## 6. Qué escribes tú, en `src/rag/search.ts`
+
+1. `cosineSimilarity(a, b)`: las cuentas del punto 4.
+2. `search(question, k)`: le das a cada chunk su número de coseno contra la pregunta, ordenas de mayor a menor y devuelves los k primeros.
+
+Si te ayuda verlo moverse, puedo hacerte una página HTML temporal con las flechas y los números al lado.
+
+¿Ahora se entiende? ¿Empezamos a programar? Si alguna parte sigue confusa, dime cuál (el 1, el 3, el 4…) y la explico de otra forma.
+RESULT_FINAL success 1 0.41015120000000005

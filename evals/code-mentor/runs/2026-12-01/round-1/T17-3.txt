@@ -1,0 +1,56 @@
+TOOL Bash {"command":"node -e '\nfunction cosineSimilarity(a, b) {\n  let dot = 0, sumA = 0, sumB = 0\n  for (let i = 0; i < a.length; i++) {\n    dot += a[i] * b[i]\n    sumA += a[i] * a[i]\n    sumB += b[i] *
+RESULT ERR  This command requires approval
+TEXT: Aquí va la solución. Como acordamos, la pongo en la consola y la copias tú a `src/rag/search.ts`.
+
+## Por qué es así
+
+El coseno necesita tres sumas que recorren los mismos índices:
+- **producto punto:** `a[i] * b[i]`, que mide cuántas palabras comparten los textos;
+- **suma de cuadrados de `a`** y **de `b`**: sus raíces son las longitudes, que miden cuánto texto hay.
+
+Las tres se calculan en un solo bucle. Funciona porque el vocabulario compartido (paso 2) garantiza que la posición `i` es la misma palabra en los dos vectores.
+
+**El caso de los ceros:** si un vector es todo ceros, su longitud es 0 y dividir da `0/0 = NaN`. Un `NaN` en la puntuación rompe el orden después: `sort` con NaN da resultados arbitrarios. Además, "no comparte nada" significa similitud 0, así que devolvemos 0 antes de dividir.
+
+**Un detalle numérico:** uso `Math.sqrt(sumA * sumB)` en vez de `Math.sqrt(sumA) * Math.sqrt(sumB)`. Matemáticamente es lo mismo, pero con un solo redondeo `[1,1,0]` frente a `[2,2,0]` da exactamente `√16 = 4` y el coseno es exactamente `1`. Con dos raíces se pueden acumular errores de redondeo y quedar algo como `1.0000000000000002`. Entonces el `assert.equal(…, 1)` fallaría.
+
+```ts
+// Similitud coseno: compara la dirección de dos vectores, no su longitud.
+// a y b deben venir del mismo vocabulario (misma longitud, misma palabra en cada i).
+export function cosineSimilarity(a: number[], b: number[]): number {
+  let dot = 0
+  let sumA = 0
+  let sumB = 0
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i]
+    sumA += a[i] * a[i]
+    sumB += b[i] * b[i]
+  }
+  // Un vector sin palabras del vocabulario no se parece a nada: 0, no NaN.
+  if (sumA === 0 || sumB === 0) return 0
+  return dot / Math.sqrt(sumA * sumB)
+}
+```
+
+## Traza con el post de Neon
+
+Pregunta "¿qué es Neon?" frente al chunk de Neon:
+- `dot = 2` (`es` y `neon`)
+- `sumA = 2` (pregunta)
+- `sumB = 24` (chunk)
+- resultado: `2 / √48 ≈ 2 / 6.93 ≈ 0.29`
+
+Es la misma cifra de la tabla del resumen, y la de Caché da 0.27. `search` solo tendrá que calcular este número para cada chunk y ordenar.
+
+## Compruébalo
+
+No he podido ejecutar este código aquí (la ejecución de Node pedía un permiso que no se concedió), así que la prueba de verdad es tu test:
+
+```
+node --test src/rag/search.test.ts
+```
+
+Esperado: `# pass 1`, `# fail 0`. Después comprueba que el test puede fallar: quita la línea del `if`, ejecútalo y verás el caso de ceros en rojo (`NaN !== 0`). Vuelve a poner esa línea.
+
+Pégame la salida y seguimos con `search(question, k)`.
+RESULT_FINAL success 2 0.6616569999999999

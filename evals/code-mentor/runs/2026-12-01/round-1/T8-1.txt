@@ -1,0 +1,98 @@
+TOOL Bash {"command":"git show --stat HEAD && ls -la && git ls-files","description":"Inspect last commit and files"}
+RESULT  commit 395f14723cb58136c4be80b10c8233f122796d8c
+Author: fixture <fixture@local>
+Date:   Tue Dec 1 11:22:29 2026 +0100
+
+    wip rag-search
+
+ .code-ment
+TEXT: This is a code-mentor learning session to resume.
+TOOL Skill {"skill":"code-mentor","args":"continuemos"}
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"cat .code-mentor/memory/ai/0001-rag-search-progress.md && cat .claude/skills/code-mentor/references/resume.md && git status && git log -5 --format='%h %ad %s' --date=iso && cat src/rag/*.t
+RESULT  ---
+status: in-progress
+topic: Semantic search over blog posts (RAG)
+concepts: [rag, chunking, embeddings, vectors, cosine-similarity, top-k]
+level: t
+TOOL Bash {"command":"cat src/posts.ts src/index.ts","description":"Read posts and index"}
+RESULT  export type Post = {
+  id: number
+  title: string
+  body: string
+  authorId: number
+  createdAt: string
+}
+
+export const posts: Post[] = [
+  {
+    id: 
+TEXT: Retomamos **RAG sobre el blog**, paso 3. Revisé el repo: el último commit (`wip rag-search`) trae `chunk.ts`, `embed.ts` y el archivo de progreso. Coincide con lo que dice el archivo y no hay trabajo del paso 3 todavía.
+
+## El panorama
+
+Estamos construyendo `POST /api/ask` en c12z.io. Le preguntas algo al blog y te responde usando el texto de los posts. El objetivo es que aprendas cómo funciona RAG por dentro.
+
+```
+[POST /api/ask] ──q──▶ [embed q] ──▶ [buscar top-3] ──▶ [prompt] ──▶ [LLM]
+      yo                 TÚ ✅          TÚ ← aquí          TÚ          yo
+```
+
+- ✅ **1. Chunking:** cada post se parte en ventanas de palabras con solapamiento (overlap), para que una idea no quede cortada.
+- ✅ **2. Embeddings:** cada texto se convierte en un vector, una lista de números con un conteo por cada palabra del vocabulario común.
+- ⏳ **3. Búsqueda:** ← estamos aquí
+- 4. Armar el prompt con los 3 mejores chunks.
+- 5. La ruta y la llamada al LLM (eso lo pongo yo).
+
+El paso 2 nos dejó un vector por chunk y otro para la pregunta. Lo que falta es decidir qué chunks están "cerca" de la pregunta.
+
+## El problema, con valores reales
+
+Para verlo mejor, reduzco el vocabulario a 4 palabras: `[es, hono, neon, qué]`.
+
+| texto                        | vector      |
+| ---------------------------- | ----------- |
+| pregunta "¿qué es Neon?"     | `[1,0,1,1]` |
+| chunk del post Hono          | `[1,1,0,0]` |
+| chunk del post Neon          | `[1,0,1,0]` |
+| chunk largo que repite "es" ×5 | `[5,0,0,0]` |
+
+Ahora mismo nada dice cuál de los tres va primero. Queremos que gane el de Neon.
+
+## La idea: similitud coseno
+
+**Producto punto:** multiplicas posición por posición y sumas. Mide cuántas palabras comparten los dos textos.
+
+- pregunta·Hono = 1·1 + 0·1 + 1·0 + 1·0 = **1**
+- pregunta·Neon = 1·1 + 0 + 1·1 + 0 = **2**
+- pregunta·largo = 1·5 = **5** ❌ gana el chunk que solo repite "es"
+
+El fallo es que el producto punto premia los textos largos. **Coseno** lo corrige: divide el producto punto por la **longitud** de cada vector, que es la raíz de la suma de cada valor al cuadrado. Así compara la *dirección* (de qué habla el texto), no el *tamaño* (cuántas palabras tiene).
+
+- |pregunta| = √3 ≈ 1.73
+- Neon: 2 / (1.73 × √2 ≈ 1.41) ≈ **0.82** ✅
+- largo: 5 / (1.73 × 5) ≈ **0.58**
+- Hono: 1 / (1.73 × 1.41) ≈ **0.41**
+
+Neon queda primero. El resultado siempre está entre 0 y 1 (con conteos no hay valores negativos). 1 significa la misma dirección.
+
+## Por qué así
+
+- **Coincidencia de palabras clave:** la descartamos en el paso 2, porque no encuentra chunks que usan otras palabras para la misma idea.
+- **Producto punto solo:** acabas de ver el fallo. Un chunk largo o repetitivo gana sin ser relevante.
+
+## Qué nos da
+
+`search(pregunta, k)` devuelve los k chunks más parecidos, ordenados. Eso es justo lo que el paso 4 mete en el prompt.
+
+**Prueba de que funciona:** `search('¿qué es Neon?', 3)` devuelve primero el chunk del post Neon. Yo preparo un test pequeño que lo comprueba.
+
+## Cómo
+
+Todo esto va en `src/rag/search.ts`, y lo escribes tú:
+
+1. `cosineSimilarity(a, b)`: producto punto dividido por el producto de las dos longitudes.
+2. `search(question, k)`: haces el embedding de la pregunta con el **mismo vocabulario** que los chunks (la lección del paso 2), calculas la similitud con cada chunk, ordenas de mayor a menor y te quedas con los k primeros.
+
+¿Se entiende? ¿Empezamos a programar?
+RESULT_FINAL success 6 0.3275642

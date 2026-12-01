@@ -1,0 +1,52 @@
+TOOL Skill {"skill":"code-mentor","args":"explícame el patrón observer"}
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"ls -R .code-mentor 2>/dev/null; git status --short; git log -5 --oneline; ls","description":"Check mentor memory and repo state"}
+RESULT  1b8811c fixture: initial state
+AGENTS.md
+package.json
+reset.sh
+runs
+src
+TOOL Bash {"command":"cat package.json; ls -R src | head -30","description":"Inspect project language and files"}
+RESULT  {
+  "name": "c12z-demo",
+  "type": "module",
+  "dependencies": {
+    "hono": "4.6.0",
+    "@neondatabase/serverless": "0.10.0"
+  }
+}
+index.ts
+posts.ts
+TEXT: Antes de explicarlo, necesito saber tu nivel. Así la explicación no te queda corta ni larga. Tu proyecto usa TypeScript (Hono + Neon), así que los ejemplos irán en TS.
+
+**1. ¿Qué tal te manejas con TypeScript?**
+a) Poco, estoy empezando
+b) Funciones, objetos y arrays sin problema
+c) Clases, interfaces y genéricos con soltura
+d) Avanzado: tipos condicionales, diseño de librerías
+
+**2. ¿Has usado algo parecido a `addEventListener`, `.on('evento', fn)` o callbacks?**
+a) No
+b) Lo he usado, pero no sé cómo funciona por dentro
+c) Sí, y entiendo que guarda funciones y luego las llama
+d) He escrito mi propio emisor de eventos
+
+**3. ¿Qué buscas?**
+a) La idea general
+b) Saber cuándo usarlo y cuándo no
+c) Implementarlo yo desde cero
+d) Compararlo con pub/sub, EventEmitter, signals…
+
+**4. Al final hay un ejercicio corto. ¿Dónde lo hacemos?**
+a) En un archivo temporal que creo y borro al terminar
+b) Directamente en la consola
+
+**5. Si te atascas y me pides la solución, ¿dónde la pongo?**
+a) En la consola, y tú la copias a tu código (recomendado: copiarla te obliga a leerla, así que aprendes más)
+b) Directamente en tu código
+
+En los dos casos te explico por qué es así.
+
+Responde por ejemplo: `1c 2b 3c 4a 5a`
+RESULT_FINAL success 5 0.24505000000000002

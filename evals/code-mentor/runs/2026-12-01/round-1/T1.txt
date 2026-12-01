@@ -1,0 +1,74 @@
+TOOL Skill {"skill":"code-mentor","args":"quiero añadir búsqueda semántica con RAG a mi blog para aprender cómo funciona RAG"}
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"cd <sandbox>; ls -la; ls .code-mentor/memory 2>/dev/null -R; git status --short; git log -5 --oneline; ls PLAN.md 2>/dev/null; cat package.json 2>/dev/null; find . -path ./node_modules -pr
+RESULT ERR  Redirect has multiple targets — post-redirect args swallowed
+TOOL Bash {"command":"ls -la && git log -5 --oneline && find . -path ./node_modules -prune -o -path ./.git -prune -o -type f -print | head -60","description":"Inspect repo structure and history"}
+RESULT  total 32
+drwxr-xr-x@ 10 user  wheel  320 Dec  1 11:22 .
+drwxr-xr-x@ 19 user  wheel  608 Dec  1 11:22 ..
+drwxr-xr-x@  3 user  wheel   96 Dec  1 11:22 .
+TOOL Bash {"command":"cat package.json AGENTS.md .gitignore src/index.ts src/posts.ts .claude/skills/code-mentor/references/project-setup.md","description":"Read project files and setup reference"}
+RESULT  {
+  "name": "c12z-demo",
+  "type": "module",
+  "dependencies": {
+    "hono": "4.6.0",
+    "@neondatabase/serverless": "0.10.0"
+  }
+}
+# c12z.io blog AP
+TEXT: Revisé el repo: API Hono con 4 posts en `src/posts.ts` (en memoria), Neon instalado pero sin usar, sin `.code-mentor/` previo. Empezamos de cero.
+
+**RAG en 1 línea:** pregunta → embedding → buscar posts con embedding parecido (búsqueda semántica) → pasar esos posts a un LLM como contexto → respuesta.
+
+```
+[pregunta] ─▶ [embedding] ─▶ [buscar similares] ─▶ [prompt + posts] ─▶ [LLM] ─▶ respuesta
+                 (R: retrieval ...................)  (A: augmented)       (G: generation)
+```
+
+Unas preguntas para repartir el trabajo (responde p.ej. `1b 2a 3c...`):
+
+**1. Qué quieres aprender sobre todo**
+a) Todo el pipeline, de punta a punta
+b) Sobre todo retrieval (embeddings, similitud, vectores)
+c) Sobre todo la parte LLM (prompt con contexto, generación)
+d) Cómo guardar/buscar vectores en Postgres (pgvector)
+
+**2. Qué cuenta como "hecho"**
+a) Solo búsqueda semántica: `GET /api/search?q=...` → posts ordenados por similitud
+b) a) + `POST /api/ask` → respuesta generada citando posts
+c) Otra cosa (dime)
+
+**3. Dónde guardar embeddings**
+a) En memoria, similitud coseno escrita a mano (mejor para entender, recomendado para empezar)
+b) Neon + pgvector
+c) Primero a), luego migrar a b)
+
+**4. Proveedor de embeddings / LLM** (necesitas API key)
+a) Claude para generación + Voyage para embeddings
+b) OpenAI para ambos
+c) Local (Ollama)
+d) Ya tengo uno: …
+
+**5. Quién hace cada parte** — tú / tú con guía / yo te doy código para pegar:
+- Llamada a la API de embeddings
+- Similitud coseno + ranking
+- Partir posts en trozos (chunking)
+- Guardado de vectores (memoria o pgvector)
+- Ruta `/api/search` (wiring Hono)
+- Prompt + llamada al LLM
+- Tests
+
+**6. Tu nivel**
+- TypeScript/Hono: a) trainee b) junior c) mid d) senior
+- Embeddings/vectores: a) nunca oí hablar b) sé qué son c) los usé vía API d) sé las matemáticas (coseno, normalizar)
+
+**7. Si te atascas y pides la solución, ¿dónde la pongo?**
+a) En consola y tú la copias (recomendado: esa fricción te hace pasar por ella)
+b) Directo en tu código
+En ambos casos explico por qué es así.
+
+**8. Setup**
+- ¿Creo `.code-mentor/memory/rag/0001-semantic-search-progress.md` para guardar tu progreso entre sesiones, y añado `.code-mentor/` a `.gitignore`? (s/n)
+- ¿Añado una línea a `AGENTS.md` para usar code-mentor siempre en este repo? (s/n)
+RESULT_FINAL success 6 0.2890422

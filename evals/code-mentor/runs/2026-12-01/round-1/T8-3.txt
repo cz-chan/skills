@@ -1,0 +1,25 @@
+TEXT: Bien. Antes, una pregunta rápida:
+
+> Si te atascas y me pides la solución, ¿dónde la pongo?
+> a) En la consola, y tú la copias a tu código (recomendado). Copiarla a mano te obliga a recorrerla, así que aprendes más.
+> b) Directamente en tu código.
+>
+> En los dos casos te explico por qué es así.
+
+## Primera tarea: `cosineSimilarity(a, b)`
+
+Crea `src/rag/search.ts` con una función exportada `cosineSimilarity` que recibe dos `number[]` y devuelve un `number`. Son las cuentas del punto 4 de antes:
+
+1. **Producto punto:** recorre las dos listas a la vez, posición por posición. Multiplica cada pareja y ve sumando. *Por qué:* la posición i es la misma palabra en los dos vectores (la lección del paso 2), así que solo tiene sentido multiplicar parejas con el mismo índice.
+2. **Longitud de cada vector:** suma cada valor al cuadrado y saca la raíz cuadrada del total. *Por qué:* es Pitágoras, el largo de la flecha. Si no sabes cómo se hace una raíz cuadrada en JS, búscalo: es parte del ejercicio.
+3. **Devuelve** el producto punto dividido entre el producto de las dos longitudes. *Por qué:* así quitas el tamaño y solo queda la dirección.
+4. **Piensa en este caso:** la pregunta es "¿qué tal?" y ninguna de esas palabras está en el vocabulario. Su vector es todo ceros, así que su longitud es 0. ¿Qué pasa al dividir entre 0 en JS? ¿Qué debería devolver la función en ese caso? *Por qué:* un `NaN` en la lista rompería el orden del `search` más adelante.
+
+**Cómo sabrás que está bien.** Con los vectores de antes:
+
+- `cosineSimilarity([1,0], [5,0])` → `1`
+- `cosineSimilarity([1,0], [2,6])` → ≈ `0.316`
+- `cosineSimilarity([0,0], [1,0])` → no debe ser `NaN`
+
+Cuando lo tengas, avísame. Leo tu archivo, lo pruebo con estos valores y te enseño el resultado.
+RESULT_FINAL success 1 0.46943540000000006

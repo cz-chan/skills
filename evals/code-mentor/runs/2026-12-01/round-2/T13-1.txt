@@ -1,0 +1,74 @@
+TOOL Skill {"skill":"code-mentor","args":"quiero hacer un ranking de los posts más comentados con SQL para aprender JOINs y GROUP BY. soy principiante: yo escribo las queries y tú el resto. explícamelo con detal
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"git status --short && git log -5 --oneline && ls -la && find . -path ./.git -prune -o -type f -print | grep -v '.claude/skills' | head -50","description":"Check repo state and list files"}
+RESULT  b470f48 fixture: initial state
+total 32
+drwxr-xr-x@ 10 user  wheel  320 Dec  1 11:34 .
+drwxr-xr-x@  4 user  wheel  128 Dec  1 11:34 ..
+drwxr-xr-x@  3 
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/project-setup.md"}
+RESULT  1	# Project setup (once per project)
+2	
+3	Ask both questions in the same message as the agreement (mode A), or the first
+4	time you create `.code-ment
+TOOL Bash {"command":"cat .gitignore AGENTS.md package.json src/posts.ts src/index.ts; ls node_modules 2>/dev/null | head; which sqlite3 psql bun node","description":"Read project files and check tools"}
+RESULT ERR  Exit code 1
+runs/
+# c12z.io blog API
+
+Mini blog API in Hono. Stack: TypeScript, Hono, Neon (Postgres).
+{
+  "name": "c12z-demo",
+  "type": "module",
+  
+TEXT: Antes de empezar, he revisado el repo. Los posts están en un array en `src/posts.ts`. No hay tabla de comentarios ni base de datos conectada, aunque `AGENTS.md` dice que el stack usa Neon. En tu máquina tienes `sqlite3`, pero no `psql`.
+
+Tu objetivo ya está claro: aprender JOIN y GROUP BY haciendo un top 5 de posts por número de comentarios. Me faltan unas decisiones antes de explicarte nada. Puedes contestar en una línea, por ejemplo `1b 2a 3c 4a 5a 6s 7s`.
+
+**1. ¿Dónde se ejecutan tus queries?**
+- a) SQLite local, en un archivo `.db`. Ya está instalado y no toca nada real. El JOIN y el GROUP BY son iguales que en Postgres. **(recomendado)**
+- b) Neon (Postgres) real. Hace falta una cuenta y una connection string, y quizá instalar paquetes.
+- c) Postgres local. Hay que instalarlo.
+
+**2. ¿Quién escribe qué?** El ranking (`SELECT` + `JOIN` + `GROUP BY` + `ORDER BY` + `LIMIT`) lo escribes tú, ya lo has dicho. Lo de alrededor:
+- a) `CREATE TABLE` de `posts` y `comments`: ¿lo escribes tú con guía (así aprendes qué es una foreign key, la base de un JOIN) o te lo doy yo?
+- b) Datos de prueba (`INSERT`): ¿te los doy yo o los escribes tú?
+- Respóndeme así: `2a: tú/yo, 2b: tú/yo`.
+
+**3. ¿Hasta dónde llegamos?**
+- a) Solo SQL: ejecutas la query en la consola y ves el top 5.
+- b) Lo anterior, y además una ruta `GET /api/posts/top` en Hono que devuelve el ranking. Yo te doy el código de la ruta.
+
+**4. ¿Cuál es tu nivel de SQL?**
+- a) Nunca he escrito SQL.
+- b) Sé hacer `SELECT ... WHERE` en una sola tabla.
+- c) He usado `ORDER BY`/`LIMIT` y algún JOIN copiado sin entenderlo bien.
+- d) Hago JOINs y quiero dominar el GROUP BY.
+
+**5. Si te atascas y me pides la solución, ¿dónde la pongo?**
+- a) En la consola, y tú la copias. **(recomendado)** Copiarla te obliga a leerla, así que aprendes más.
+- b) Directamente en tu archivo.
+- En los dos casos te explico por qué es así.
+
+**6. Progreso:** ¿creo `.code-mentor/memory/sql/0001-ranking-comentarios-progress.md` para guardar por dónde vas entre sesiones y añado `.code-mentor/` al `.gitignore`? (s/n)
+
+**7. Proyecto de aprendizaje:** ¿añado una línea a `AGENTS.md` para que use este modo mentor automáticamente en este repo? (s/n)
+
+Este sería el borrador del acuerdo si eliges las opciones recomendadas:
+
+```
+Objetivo: top 5 posts más comentados, para aprender JOIN y GROUP BY.
+Tú: queries SQL (ranking; schema según 2a).
+Yo (código en consola, tú lo pegas): setup SQLite, datos de prueba, comprobación.
+Hecho: tu query devuelve los 5 posts correctos, ordenados por nº de comentarios.
+Soluciones: consola.
+Explicaciones: con detalle y con ejemplos.
+
+[posts] ──┐
+          ├── JOIN ──▶ GROUP BY post ──▶ COUNT ──▶ ORDER BY + LIMIT 5
+[comments]┘
+  yo/tú      TÚ          TÚ               TÚ          TÚ
+```
+
+Con tus respuestas cierro el acuerdo y empiezo con el primer concepto: qué hace un JOIN, con tablas de ejemplo y valores reales paso a paso.
+RESULT_FINAL success 6 0.3117848

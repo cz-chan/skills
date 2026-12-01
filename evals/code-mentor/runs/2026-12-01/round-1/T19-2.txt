@@ -1,0 +1,26 @@
+TEXT: Vamos. Primer trozo, solo el esqueleto; la lógica del contador viene después.
+
+## Tu tarea ahora
+
+Crea `src/middleware/rate-limit.ts` con:
+
+1. Un `export const rateLimit` que recibe `{ limit, windowMs }` (tipa ambos como `number`).
+2. Que **devuelva** un `MiddlewareHandler`, igual que tu `logger`. Por ahora ese middleware solo llama a `await next()`. Así puedes montarlo y comprobar que no rompe nada antes de meter lógica.
+3. Declara el `Map<string, { count: number; windowStart: number }>`.
+
+**La decisión clave:** ¿dónde declaras el `Map`, dentro del middleware devuelto `(c, next) => {...}` o fuera de él, en `rateLimit`? Piensa qué pasa con el contador de `1.2.3.4` entre su 1ª y su 2ª petición en cada caso. Escríbelo y dime por qué lo pusiste ahí.
+
+## Mi parte: sacar la IP
+
+Te lo dejo listo para pegar dentro del middleware cuando lo necesites:
+
+```ts
+// IP del cliente: primer valor de x-forwarded-for (lo pone el proxy/CDN).
+// Si no viene, 'unknown': todos esos clientes comparten contador.
+const ip = c.req.header('x-forwarded-for')?.split(',')[0].trim() ?? 'unknown'
+```
+
+Por qué así: el repo no tiene lockfile ni script que diga qué runtime usas (Node, Bun, Workers…), y la forma "nativa" de leer la IP en Hono (`getConnInfo`) cambia según el runtime. La cabecera funciona en todos y, de paso, en el test podremos simular IPs distintas con `curl -H 'x-forwarded-for: 1.2.3.4'`. El coste: en producción un cliente puede falsificar esa cabecera si no hay un proxy delante que la sobrescriba. Vale para aprender; en producción conviene la IP que te da el proxy.
+
+Cuando lo tengas, dime y lo reviso.
+RESULT_FINAL success 1 0.414486

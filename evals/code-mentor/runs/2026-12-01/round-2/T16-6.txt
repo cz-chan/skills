@@ -1,0 +1,55 @@
+TOOL Bash {"command":"node -e '\nfunction cosineSimilarity(a, b) {\n  let dot = 0, normA = 0, normB = 0\n  for (let i = 0; i < a.length; i++) {\n    dot += a[i] * b[i]\n    normA += a[i] * a[i]\n    normB += b[
+RESULT ERR  This command requires approval
+TEXT: Aquí tienes la solución completa de esta pieza. Antes del código, la idea; después, cada línea conectada con lo que ya viste.
+
+## Por qué es así
+
+El coseno necesita **tres sumas**, todas sobre las mismas posiciones:
+
+- **El producto escalar** (la columna "total" de la tabla): mide cuánto coinciden los dos textos.
+- **La suma de cuadrados de `a`** y **la de `b`**: después se les saca la raíz, y eso da la longitud de cada vector.
+
+Como las tres recorren las mismas posiciones, basta **un solo bucle** que las va acumulando a la vez. Al final se divide la coincidencia entre las dos longitudes. Así es como "la longitud deja de contar".
+
+## El código (cópialo en `src/rag/search.ts`)
+
+```ts
+// Similitud coseno: 1 = misma dirección (mismas palabras en la misma proporción), 0 = nada en común.
+export function cosineSimilarity(a: number[], b: number[]): number {
+  let dot = 0
+  let sumSqA = 0
+  let sumSqB = 0
+
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i]
+    sumSqA += a[i] * a[i]
+    sumSqB += b[i] * b[i]
+  }
+
+  if (sumSqA === 0 || sumSqB === 0) return 0
+
+  return dot / (Math.sqrt(sumSqA) * Math.sqrt(sumSqB))
+}
+```
+
+## Línea a línea
+
+- **`let dot = 0` y las otras dos:** los tres acumuladores empiezan en 0, como `aciertos` en el ejemplo del examen. Son `let` porque cambian en cada vuelta.
+- **`for (let i = 0; i < a.length; i++)`:** el mismo bucle de `chunk.ts`, pero de 1 en 1. El mismo `i` lee `a[i]` y `b[i]` porque la posición `i` es la misma palabra en los dos vectores (tu lección del paso 2).
+- **`dot += a[i] * b[i]`:** la fila de la tabla. Con q y A suma 1, 0, 2, 0, 0, 0, que da **3**.
+- **`sumSqA += a[i] * a[i]`:** cada valor por sí mismo. Con q: 1+0+1+0+1+0 = **3**, y √3 ≈ 1.73. Igual con `b`: con A da 6, y √6 ≈ 2.45.
+- **`if (... === 0) return 0`:** el caso borde del principio. La pregunta `"¿hola?"` da un vector de ceros, y su longitud es 0. Dividir entre 0 en JS da `NaN`, y `NaN` rompe el ordenado de `search` porque cualquier comparación con él da `false`. Devolver 0 significa "no se parece a nada", que es la verdad.
+- **`return dot / (...)`:** 3 / (1.73 × 2.45) ≈ **0.71**. Va fuera del bucle, cuando las sumas ya están completas.
+
+## Cómo se conecta con lo siguiente
+
+`search` usará esta función una vez por chunk: `cosineSimilarity(vectorPregunta, vectorChunk)`. Luego ordena los chunks por ese número, de mayor a menor, y se queda con los `k` primeros.
+
+## Ahora tú
+
+1. Pega el código en `src/rag/search.ts`.
+2. Pega el test de antes en `src/rag/search.test.ts`.
+3. Avísame. Ejecuto `bun test src/rag/search.test.ts` y comprobamos que sale `2 pass`. Todavía no lo he ejecutado, así que no te puedo confirmar que pase hasta verlo.
+
+Para fijarlo, una pregunta rápida cuando lo tengas: si dos vectores son exactamente iguales, `[2, 1, 0]` y `[2, 1, 0]`, ¿qué número devuelve la función, y por qué?
+RESULT_FINAL success 2 0.9686307999999999

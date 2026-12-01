@@ -1,0 +1,112 @@
+TEXT: Leo tu código antes de pasar al siguiente paso.
+TOOL Bash {"command":"git status --short; cat -n src/index.ts","description":"Show changes and read route file"}
+RESULT   M .gitignore
+ M src/index.ts
+?? src/cache.ts
+     1	import { Hono } from 'hono'
+     2	import { posts, type Post } from './posts'
+     3	import { get
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/memory.md"}
+RESULT  1	# Memory files
+2	
+3	Read this before creating or updating any file in `.code-mentor/memory/`.
+4	Full examples (a progress file halfway and a finishe
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md","old_string":"- [ ] 3. Wire into GET /api/posts + X-Cache header (needs runtime install)\n- [ ] 4. I
+RESULT  The file <sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md has been updated successfully. (file state is current in your context — no n
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md","old_string":"## Where it lives in the repo\n\n- src/index.ts: GET /api/posts route","new_string":"#
+RESULT  The file <sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md has been updated successfully. (file state is current in your context — no n
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md","old_string":"- Bun test, dates and times: https://bun.com/docs/test/time","new_string":"- Bun test,
+RESULT  The file <sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md has been updated successfully. (file state is current in your context — no n
+TOOL Agent {"description":"Verify Hono header doc link","subagent_type":"web-fetch","prompt":"Fetch https://hono.dev/docs/api/context#header and tell me in 2 lines: does the page load, and does it have a section
+TOOL WebFetch {"url":"https://hono.dev/docs/api/context#header","prompt":"Does this page load? Is there a section documenting c.header() for setting response headers? If so, quote its example code verbatim."}
+RESULT  Fetched https://hono.dev/docs/api/context#header from a non-preapproved source (HTTP 200 OK, text/markdown, 11345 characters).
+<fetched-web-content>
+#
+RESULT  [{"type":"text","text":"  <tools-used-before-summary>WebFetch</tools-used-before-summary>\n  \n  [Harness note, not part of the agent's report: WebFet
+TEXT: ## Paso 3: correcto
+
+Lo he leído en `src/index.ts:12-21`; no lo he ejecutado. El código está bien y tu traza coincide con lo que hace de verdad:
+- t=0: caché vacía → MISS, guarda con expiresAt=5000
+- t=1000 y t=4000: HIT
+- t=6000: 6000 ≥ 5000 → `getCache` borra y devuelve `undefined` → MISS, nuevo expiresAt=11000
+
+Además has puesto `!== undefined` y no un "si tiene algo" (truthy), y es lo correcto. Si la caché guardara `0` o `''`, un truthy lo tomaría como "no hay nada" y daría MISS siempre.
+
+No hago commit. Progreso guardado.
+
+---
+
+## Paso 4: invalidar al escribir
+
+### El problema
+
+Con tu caché de ahora:
+
+| t (ms) | Petición        | Qué pasa                                         |
+| ------ | --------------- | ------------------------------------------------ |
+| 0      | GET /api/posts  | MISS → guarda los 4 posts                        |
+| 1000   | POST /api/posts | crea el post 5 → `posts` ahora tiene 5           |
+| 2000   | GET /api/posts  | **HIT → devuelve 4 posts**. Falta el nuevo |
+| 5000   | caduca          | hasta aquí, todos los GET devuelven 4 posts       |
+
+Esto se llama **dato obsoleto** (stale): la caché devuelve algo que ya no es verdad. Con un TTL de 5 s molesta poco. Con un TTL de 10 minutos, quien acaba de publicar no ve su post durante 10 minutos.
+
+### La idea
+
+Cuando algo cambia los datos, se **borra la entrada de la caché** (eso es invalidar). El siguiente GET encuentra la caché vacía, da MISS y lee los datos nuevos:
+
+| t (ms) | Petición | Qué pasa                                    |
+| ------ | -------- | ------------------------------------------- |
+| 0      | GET      | MISS → guarda 4                             |
+| 1000   | POST     | crea el post 5 → **borra `POSTS_KEY`**      |
+| 2000   | GET      | MISS → lee 5 y guarda                       |
+| 3000   | GET      | HIT → 5                                     |
+
+### Por qué borrar y no actualizar
+
+La alternativa sería meter el post nuevo también dentro de la lista cacheada. Así tendrías dos sitios que mantener a mano, y si un día uno se actualiza y el otro no, la caché miente. Borrando, la fuente sigue siendo una sola: el siguiente MISS la vuelve a leer.
+
+### Cómo
+
+```
+POST /api/posts (YO) ─▶ crea el post, lo añade a posts
+                        │
+                        └─▶ invalida POSTS_KEY (TÚ) ─▶ cache.ts: función nueva (TÚ)
+GET siguiente ─▶ getCache → undefined → MISS → lee 5 posts
+```
+
+**Mi parte**: la ruta POST. La pegas en `src/index.ts`, debajo del GET de la lista:
+
+```ts
+app.post('/api/posts', async (c) => {
+  // Lee el JSON del cuerpo de la petición (sin validar: es una demo)
+  const { title, body, authorId } = await c.req.json<Pick<Post, 'title' | 'body' | 'authorId'>>()
+  const post: Post = {
+    id: Math.max(...posts.map((p) => p.id)) + 1, // id siguiente al mayor
+    title,
+    body,
+    authorId,
+    createdAt: new Date().toISOString(),
+  }
+  posts.push(post) // cambia los datos → la lista cacheada queda obsoleta
+  // ← TU PASO 4: invalida aquí la caché de la lista
+  return c.json(post, 201) // 201 = "creado"
+})
+```
+
+Qué hace: es `async` porque leer el cuerpo de la petición es asíncrono. Crea el `Post` con el id siguiente al mayor que existe, lo añade al array `posts` (el mismo que lee tu GET en el MISS) y responde 201. El comentario marca dónde va tu código.
+
+**Tu parte**:
+1. En `src/cache.ts`, una función exportada que borre una clave de la caché. Por qué en `cache.ts`: el `Map` es privado de ese módulo (no se exporta), así que solo él puede tocarlo.
+2. En el POST, llámala en el punto marcado, con la constante que ya tienes. Ahí ves por qué la sacaste a una constante en el paso 3.
+
+Cuando termines, dime "listo" y rellena esta traza (TTL 5000):
+
+| t (ms) | Petición | ¿qué devuelve getCache / qué hace? | HIT/MISS | ¿cuántos posts? |
+| ------ | -------- | ---------------------------------- | -------- | --------------- |
+| 0      | GET      |                                    |          |                 |
+| 1000   | POST     |                                    | —        |                 |
+| 2000   | GET      |                                    |          |                 |
+
+¿Está claro? ¿Empezamos?
+RESULT_FINAL success 7 0.657967665

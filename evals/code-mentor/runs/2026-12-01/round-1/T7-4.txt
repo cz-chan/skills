@@ -1,0 +1,28 @@
+TOOL Bash {"command":"cd <sandbox>; git status --short; cat -n src/cache.ts","description":"Read updated cache.ts"}
+RESULT   M .gitignore
+?? src/cache.ts
+     1	type Entry = { value: unknown; expiresAt: number }
+     2	
+     3	const cache = new Map<string, Entry>()
+     4	
+
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md","old_string":"Next: user edits getCache; I review by reading and tracing (no execution).","new_strin
+RESULT  The file <sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md has been updated successfully.
+TEXT: La estructura está bien: el límite `>=` está elegido a propósito y comentado (`src/cache.ts:12`), y si caduca borras la entrada y devuelves `undefined` (`src/cache.ts:15-16`). Tu tabla también es correcta… para el código que **querías** escribir. Pero el código que hay en el archivo no se comporta así: **nunca caduca**.
+
+**El problema está en `src/cache.ts:13-14`.** Traza solo esas dos líneas con números de verdad. En la tabla, `t` es lo que devuelve `Date.now()`. El guardado fue en t=1000, así que `expiresAt = 1000 + 5000 = 6000`.
+
+```
+t (Date.now())   now = ?   now >= 6000 ?   resultado
+3000             ?         ?               ?
+6000             ?         ?               ?
+```
+
+Rellena la columna `now` haciendo la cuenta exacta de la línea 13, no la que tenías en mente. Luego pregúntate: `setCache` (línea 6) y `getCache` (línea 13), ¿miden el tiempo en la misma unidad?
+
+Por qué importa más allá del ejemplo: en un servidor real, `Date.now()` vale unos 1 800 000 000 000 (ms desde 1970). Cuando lo corrijas, piensa qué pasaría en producción con la línea 13 tal como está ahora.
+
+Lección general: al trazar, sigue el código línea a línea con valores concretos, no lo que crees que hace. Este tipo de fallo (dos partes que miden en unidades distintas, como segundos y milisegundos) es de los que más se cuelan en cachés y timeouts.
+
+Cuando lo cambies, dímelo y repite la fila t=6000 siguiendo el código.
+RESULT_FINAL success 3 0.7900440650000001

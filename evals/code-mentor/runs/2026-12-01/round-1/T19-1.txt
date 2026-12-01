@@ -1,0 +1,111 @@
+TOOL Bash {"command":"cd <sandbox>; ls -la; git show --stat HEAD; ls ~/.claude/projects/-private-tmp-claude-501--Users-user-Desktop-projects-prod-cz-skills-6075222c-8c8e-455c-a42e-37995b90127a-scratchpad-r2-con
+RESULT  total 32
+drwxr-xr-x@ 11 user  wheel  352 Dec  1 11:24 .
+drwxr-xr-x@ 20 user  wheel  640 Dec  1 11:22 ..
+drwxr-xr-x@  3 user  wheel   96 Dec  1 11:22 .
+TOOL Skill {"skill":"code-mentor","args":"continuemos"}
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"cd <sandbox>; find .code-mentor -type f; cat .code-mentor/memory/**/*-progress.md 2>/dev/null || find .code-mentor -name '*-progress.md' -exec cat {} \\;; git status; git log -5 --format='
+RESULT ERR  find with '-exec' executes commands or modifies files — cannot be auto-allowed by a Bash(find:*) prefix rule
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/resume.md"}
+RESULT  1	# Resume briefing
+2	
+3	Give it once, at the start of each session that resumes unfinished work, always
+4	in the user's language, even though the pro
+TOOL Bash {"command":"cd <sandbox>; find .code-mentor src -type f; git status --short; git log -5 --format='%h %ad %s' --date=iso; git show HEAD -- src/middleware/logger.ts; cat AGENTS.md package.json","descrip
+RESULT  .code-mentor/memory/frameworks/0001-rate-limit-middleware-progress.md
+src/middleware/logger.ts
+src/posts.ts
+src/index.ts
+8f96ace 2026-12-01 11:24:53 +
+TOOL Read {"file_path":"<sandbox>/.code-mentor/memory/frameworks/0001-rate-limit-middleware-progress.md"}
+RESULT  1	---
+2	status: in-progress
+3	topic: Rate limiting middleware in Hono
+4	concepts: [hono, middleware, rate-limiting, fixed-window, http-429]
+5	level: j
+TOOL Read {"file_path":"<sandbox>/src/index.ts"}
+RESULT  1	import { Hono } from 'hono'
+2	import { posts } from './posts'
+3	
+4	const app = new Hono()
+5	
+6	app.get('/', (c) => c.text('c12z blog'))
+7	
+8	app.get
+TOOL Read {"file_path":"<sandbox>/src/posts.ts"}
+RESULT  1	export type Post = {
+2	  id: number
+3	  title: string
+4	  body: string
+5	  authorId: number
+6	  createdAt: string
+7	}
+8	
+9	export const posts: Post[
+TEXT: Retomo el rate limiter (paso 2). Estado revisado:
+
+**Repo vs progreso:** commit `8f96ace` (01‑12) es posterior a `updated: 2026-11-28`, pero solo trae `logger.ts` y el propio progress file, o sea el paso 1 ya registrado. `src/middleware/rate-limit.ts` aún no existe. Cuadra, no hace falta actualizar nada.
+
+## Dónde estamos
+
+```
+Plan: 
+[x] 1. Logger: qué es un middleware
+[ ] 2. Rate limiter de ventana fija   ← AQUÍ (lo escribes tú)
+[ ] 3. Montarlo en /api/* + test       (yo, código en consola)
+[ ] 4. Done check: 11 requests → la 11ª da 429
+```
+
+Objetivo: aprender middleware en Hono limitando `/api/*` a 10 req/min por IP. En el paso 1 viste la cadena: lo de antes de `await next()` corre al entrar, lo de después al salir, y sin `next()` la ruta no se ejecuta. Ahora usamos eso mismo: **no llamar a `next()` a propósito** cuando alguien se pasa.
+
+## El problema
+
+Un cliente con IP `1.2.3.4` hace 1000 llamadas/seg a `/api/posts`. Todas llegan a la ruta y el servidor se satura para el resto.
+
+## La idea: ventana fija
+
+Guardas, por IP, cuántas peticiones hizo en el minuto actual y cuándo empezó ese minuto. Con `limit=10` y `windowMs=60000`:
+
+| hora (s) | IP | estado antes | qué pasa | estado después |
+|---|---|---|---|---|
+| 0 | 1.2.3.4 | (no existe) | ventana nueva, cuenta 1 → `next()` | `{count:1, windowStart:0}` |
+| 30 | 1.2.3.4 | count 9 | 10 ≤ 10 → `next()` | `{count:10, windowStart:0}` |
+| 45 | 1.2.3.4 | count 10 | 11 > 10 → **429**, sin `next()` | `{count:11, …}` o igual |
+| 61 | 1.2.3.4 | windowStart 0, ya pasaron >60 s | ventana caducada → reset, cuenta 1 → `next()` | `{count:1, windowStart:61}` |
+
+Otra IP tiene su propio contador; no se afectan.
+
+## Por qué así
+
+Alternativa obvia: ventana deslizante (guardar el timestamp de cada petición). Más exacta, pero más memoria y más lógica. La ventana fija tiene un fallo conocido: 10 req en el segundo 59 + 10 en el 61 = 20 en 2 s. Lo aceptamos ahora porque lo que quieres aprender es el middleware, no el algoritmo perfecto.
+
+## Qué nos da
+
+Cuando esté montado (paso 3), la petición 11 dentro de un minuto devuelve `429 Too Many Requests` y la ruta ni se ejecuta. Done check (paso 4): un bucle de 11 `curl` donde la última da 429.
+
+## Cómo
+
+```
+rateLimit({ limit, windowMs })      ← función que DEVUELVE un middleware
+        │
+        ▼
+ async (c, next) => {
+   IP ─▶ Map<ip, {count, windowStart}>
+          ├─ no existe / caducada ─▶ ventana nueva
+          ├─ dentro del límite ─────▶ await next()
+          └─ por encima ────────────▶ responde 429 (sin next)
+ }
+   TODO esto lo escribes TÚ
+```
+
+Pasos:
+1. Crea `src/middleware/rate-limit.ts` exportando `rateLimit`, que recibe `{ limit, windowMs }` y devuelve un `MiddlewareHandler` (como tu `logger`, pero envuelto en una función, para poder configurarlo).
+2. El `Map` de IP → `{ count, windowStart }`. Piensa dónde declararlo: tiene que sobrevivir entre peticiones.
+3. Dentro del middleware: decidir ventana nueva / sumar / bloquear.
+4. Bloquear = devolver una respuesta 429 en vez de llamar a `next()`.
+
+Lo de cómo sacar la IP del request te lo doy yo en consola cuando llegues (depende del runtime, no es lo que estás aprendiendo).
+
+¿Está claro? ¿Empezamos a escribir código?
+RESULT_FINAL success 10 0.35970640000000004

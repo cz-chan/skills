@@ -1,0 +1,47 @@
+TOOL Bash {"command":"node --version; bun --version 2>&1 | head -1; ls <sandbox>/node_modules 2>&1 | head -1","description":"Check available JS runtimes"}
+RESULT ERR  This Bash command contains multiple operations. The following part requires approval: node --version; bun --version 2>&1
+TOOL Bash {"command":"node --version","description":"Check Node version"}
+RESULT  v26.13.1
+TEXT: Node v26.13.1 ya ejecuta TypeScript y trae un runner de tests (`node:test`), así que no hay que instalar nada.
+
+## Paso 3a: `cosineSimilarity(a, b)`
+
+**Qué escribes:** en `src/rag/search.ts` (archivo nuevo), exporta `cosineSimilarity`. Recibe dos `number[]` de la misma longitud y devuelve un `number`.
+
+**Pasos:**
+1. Recorre los dos vectores a la vez, posición a posición. Pueden recorrerse juntos porque tienen la misma longitud y la posición i es la misma palabra en los dos (lo que viste en el paso 2).
+2. En ese mismo recorrido acumula 3 sumas: el producto punto, la suma de cuadrados de `a` y la suma de cuadrados de `b`. Con un solo bucle tienes todo lo que pide la fórmula.
+3. Las longitudes son la raíz cuadrada de cada suma de cuadrados.
+4. Devuelve el producto punto ÷ (longitud de a × longitud de b).
+
+Repasa la traza con `[1,0]` y `[3,4]`: tiene que salir **0.6**.
+
+**Antes de escribir, piensa esto:** imagina que la pregunta es `"¿cuánto cuesta?"` y ninguna de esas palabras está en el vocabulario de los posts. Entonces su vector es todo ceros. ¿Qué pasa en el paso 4, y qué número tendría sentido devolver? Decídelo y gestiónalo en tu función.
+
+## Test (mi parte, cópialo en `src/rag/search.test.ts`)
+
+```ts
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { cosineSimilarity } from './search.ts' // tu función
+
+// Compara con margen: las raíces dan decimales con ruido (0.6000000001)
+const close = (got: number, want: number) =>
+  assert.ok(Math.abs(got - want) < 1e-9, `got ${got}, want ${want}`)
+
+test('cosineSimilarity: la traza de la explicación', () => {
+  close(cosineSimilarity([1, 0], [1, 0]), 1)   // misma dirección
+  close(cosineSimilarity([1, 0], [3, 4]), 0.6) // el chunk largo ya no gana
+  close(cosineSimilarity([1, 0], [0, 2]), 0)   // nada en común
+})
+```
+
+Ejecútalo con:
+```
+node --test src/rag/search.test.ts
+```
+
+Las importaciones llevan `.ts` al final (`./search.ts`) porque Node ejecuta el TypeScript directamente y necesita la ruta exacta del archivo.
+
+Cuando lo tengas, dímelo. Ejecuto el test y vemos el caso del vector de ceros.
+RESULT_FINAL success 3 0.4659798000000001

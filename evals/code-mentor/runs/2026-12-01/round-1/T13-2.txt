@@ -1,0 +1,152 @@
+TOOL Bash {"command":"cd \"<sandbox>/.claude/skills/code-mentor/references\" && cat memory.md memory-example.md","description":"Read memory format references"}
+RESULT  # Memory files
+
+Read this before creating or updating any file in `.code-mentor/memory/`.
+Full examples (a progress file halfway and a finished mode B
+TOOL Bash {"command":"d=$(mktemp -d) && cd \"$d\" && cat > seed.sql <<'EOF'\nDROP TABLE IF EXISTS comments;\nDROP TABLE IF EXISTS posts;\n\nCREATE TABLE posts (\n  id         INTEGER PRIMARY KEY,\n  title      
+RESULT ERR  Parser skipped input between top-level statements
+TOOL Write {"file_path":"/private/tmp/claude-501/-Users-user-Desktop-projects-prod-cz-skills/6075222c-8c8e-455c-a42e-37995b90127a/scratchpad/seedtest/seed.sql","content":"-- Base de práctica: posts y sus comenta
+RESULT ERR  Claude requested permissions to write to /private/tmp/claude-501/-Users-user-Desktop-projects-prod-cz-skills/6075222c-8c8e-455c-a42e-37995b90127a/scra
+TOOL Write {"file_path":"/private/tmp/claude-501/-Users-user-Desktop-projects-prod-cz-skills/6075222c-8c8e-455c-a42e-37995b90127a/scratchpad/seedtest/check.sql","content":"SELECT p.title, COUNT(c.id) AS n FROM p
+RESULT ERR  Claude requested permissions to write to /private/tmp/claude-501/-Users-user-Desktop-projects-prod-cz-skills/6075222c-8c8e-455c-a42e-37995b90127a/scra
+TOOL Bash {"command":"sqlite3 -header -column :memory: \"\nCREATE TABLE posts (id INTEGER PRIMARY KEY, title TEXT NOT NULL, author_id INTEGER NOT NULL, created_at TEXT NOT NULL);\nCREATE TABLE comments (id INTE
+RESULT ERR  This Bash command contains multiple operations. The following parts require approval: sqlite3 -header -column :memory: '
+CREATE TABLE posts (id INTEGE
+TOOL Read {"file_path":"<sandbox>/.gitignore"}
+RESULT  1	runs/
+2	
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.gitignore","old_string":"runs/\n","new_string":"runs/\n.code-mentor/\n"}
+RESULT ERR  Claude requested permissions to write to <sandbox>/.gitignore, but you haven't granted it yet.
+TOOL Write {"file_path":"<sandbox>/.code-mentor/memory/databases/0001-sql-top-commented-posts-progress.md","content":"---\nstatus: in-progress\ntopic: Top 5 most commented posts with SQL\nconcepts: [sql, join, i
+RESULT ERR  Claude requested permissions to write to <sandbox>/.code-mentor/memory/databases/0001-sql-top-commented-posts-progress.md, but you haven't granted it 
+TEXT: No pude escribir nada: me faltan permisos para editar `.gitignore` y para crear el archivo de progreso. Si me das permiso de escritura en el repo, añado `.code-mentor/` y guardo tu avance. Mientras tanto, seguimos.
+
+Acuerdo aceptado. Como dijiste que eres principiante, yo creo las tablas y tú te centras en JOIN y GROUP BY. Si quieres hacer tú las tablas, dímelo.
+
+## Paso 0 — Base de práctica (mi parte, tú la pegas)
+
+Crea `sql/seed.sql` con esto:
+
+```sql
+-- Base de práctica: posts y sus comentarios
+DROP TABLE IF EXISTS comments;
+DROP TABLE IF EXISTS posts;
+
+CREATE TABLE posts (
+  id         INTEGER PRIMARY KEY,
+  title      TEXT NOT NULL,
+  author_id  INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE comments (
+  id       INTEGER PRIMARY KEY,
+  post_id  INTEGER NOT NULL REFERENCES posts(id),  -- une cada comentario con su post
+  author   TEXT NOT NULL,
+  body     TEXT NOT NULL
+);
+
+INSERT INTO posts (id, title, author_id, created_at) VALUES
+  (1, 'Por qué uso Hono',        1, '2026-09-01'),
+  (2, 'Postgres en Neon',        2, '2026-09-15'),
+  (3, 'Cachear sin miedo',       1, '2026-10-02'),
+  (4, 'Embeddings para humanos', 3, '2026-10-20'),
+  (5, 'Tests que no mienten',    2, '2026-11-03'),
+  (6, 'Git sin dramas',          3, '2026-11-10'),
+  (7, 'SQL para curiosos',       1, '2026-11-20');
+
+INSERT INTO comments (id, post_id, author, body) VALUES
+  (1,  1, 'ana',   'Me convenciste'),
+  (2,  1, 'luis',  '¿Y Express?'),
+  (3,  1, 'marta', 'Muy claro'),
+  (4,  2, 'ana',   'Las ramas son geniales'),
+  (5,  2, 'pedro', '¿Cuánto cuesta?'),
+  (6,  2, 'luis',  'Lo pruebo hoy'),
+  (7,  2, 'sara',  'Buen post'),
+  (8,  2, 'marta', 'Gracias'),
+  (9,  3, 'pedro', 'La invalidación, siempre'),
+  (10, 4, 'ana',   'Por fin lo entiendo'),
+  (11, 4, 'sara',  '¿Qué modelo usas?'),
+  (12, 4, 'luis',  'Top'),
+  (13, 4, 'pedro', 'Más de esto'),
+  (14, 6, 'marta', '¿Rebase o merge?'),
+  (15, 6, 'ana',   'Útil'),
+  (16, 7, 'luis',  'Justo lo que buscaba'),
+  (17, 7, 'sara',  '¿Y los JOINs?'),
+  (18, 7, 'pedro', 'Más ejemplos'),
+  (19, 7, 'ana',   'Guardado'),
+  (20, 7, 'marta', 'Genial'),
+  (21, 7, 'luis',  'Otra pregunta');
+```
+
+Después ejecuta esto, que crea `sql/blog.db`:
+
+```
+sqlite3 sql/blog.db < sql/seed.sql
+```
+
+El post 5 no tiene comentarios a propósito. Lo usaremos al final.
+
+Te recomiendo añadir `sql/*.db` a `.gitignore`, porque es un archivo generado y se puede recrear con el seed.
+
+## La idea: qué es un JOIN
+
+Tus datos están en **dos tablas**. Un comentario no guarda el título del post. Solo guarda `post_id`, el número del post al que pertenece. Esa columna se llama **clave foránea**: apunta al `id` de otra tabla.
+
+```
+posts                          comments
+id │ title                     id │ post_id │ author
+───┼──────────────────         ───┼─────────┼───────
+ 1 │ Por qué uso Hono           1 │    1    │ ana
+ 2 │ Postgres en Neon           2 │    1    │ luis
+ 3 │ Cachear sin miedo          9 │    3    │ pedro
+...                           ...
+```
+
+Si quieres ver "el comentario de ana es del post *Por qué uso Hono*", necesitas los datos de las dos tablas en la misma fila. Eso hace **JOIN**: combina filas de dos tablas cuando cumplen una condición. Esa condición va después de `ON`.
+
+Así funciona, paso a paso, con tus datos reales. Para cada comentario, SQL busca el post cuyo `id` es igual al `post_id` del comentario:
+
+```
+comentario 1  (post_id=1) → busca post con id=1 → "Por qué uso Hono"  ✔ fila
+comentario 2  (post_id=1) → busca post con id=1 → "Por qué uso Hono"  ✔ fila
+comentario 9  (post_id=3) → busca post con id=3 → "Cachear sin miedo" ✔ fila
+post 5        → ningún comentario tiene post_id=5 → no aparece
+```
+
+Resultado: una fila por comentario, con columnas de las dos tablas.
+
+```
+title             │ author
+──────────────────┼───────
+Por qué uso Hono  │ ana
+Por qué uso Hono  │ luis
+Cachear sin miedo │ pedro
+...
+```
+
+Fíjate en que *Por qué uso Hono* sale repetido, una vez por cada comentario. Eso es justo lo que luego aprovechará GROUP BY para contar.
+
+La forma general de cualquier JOIN es esta:
+
+```
+SELECT <columnas> FROM <tabla_a> JOIN <tabla_b> ON <condición que une las filas>;
+```
+
+Cuando las dos tablas tienen una columna con el mismo nombre (aquí, `id`), escribe `tabla.columna` para que SQL sepa cuál usas. Por ejemplo, `posts.id`.
+
+## Tu turno — Paso 1
+
+Crea `sql/01-join.sql` con una query que muestre **cada comentario junto al título de su post**, con dos columnas: título y autor del comentario.
+
+1. Elige qué dos columnas quieres ver y de qué tabla sale cada una.
+2. Decide qué columna de `comments` y qué columna de `posts` deben ser iguales. Esa es tu condición `ON`.
+3. Ejecútala:
+   ```
+   sqlite3 -header -column sql/blog.db < sql/01-join.sql
+   ```
+
+**Comprobación:** deben salir **21 filas**, una por comentario, y *Tests que no mienten* no debe aparecer.
+
+Cuando la tengas, dime "listo" y la reviso. El siguiente paso es GROUP BY.
+RESULT_FINAL success 9 0.7029294000000001

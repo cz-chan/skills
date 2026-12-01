@@ -1,0 +1,71 @@
+TOOL Skill {"skill":"code-mentor","args":"Proteger rutas de escritura con middleware JWT en Hono. Usuario principiante: él/ella escribe el middleware, yo el resto. Explicar con detalle y ejemplos. Sin token váli
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"cd <sandbox>; ls -la; ls -R .code-mentor 2>/dev/null; git status; git log -5 --oneline; cat package.json 2>/dev/null; ls PLAN.md 2>/dev/null; git ls-files | grep -v node_modules | head -50
+RESULT  total 32
+drwxr-xr-x@ 10 user  wheel  320 Dec  1 11:22 .
+drwxr-xr-x@ 19 user  wheel  608 Dec  1 11:22 ..
+drwxr-xr-x@  3 user  wheel   96 Dec  1 11:22 .
+TOOL Bash {"command":"cd <sandbox>; cat AGENTS.md .gitignore src/index.ts src/posts.ts; ls runs; ls node_modules 2>&1 | head -3; cat .claude/skills/code-mentor/references/project-setup.md","description":"Read s
+RESULT  # c12z.io blog API
+
+Mini blog API in Hono. Stack: TypeScript, Hono, Neon (Postgres).
+runs/
+import { Hono } from 'hono'
+import { posts } from './posts'
+TEXT: Proyecto revisado: Hono 4.6.0, solo rutas GET en `src/index.ts`, posts en memoria (`src/posts.ts`), sin `node_modules` ni lockfile, sin progreso previo. Empezamos de cero.
+
+Antes de explicar JWT necesito saber tu nivel y cómo repartimos el trabajo. Con eso adapto la explicación, que te daré con detalle y ejemplos.
+
+**Propuesta de acuerdo** (la ajusto según tus respuestas):
+
+```
+Objetivo: proteger POST /api/posts con JWT, para aprender autenticación.
+Tú: el middleware JWT (leer el header Authorization, sacar el token,
+    verificarlo, responder 401 si falla y guardar el payload en el contexto).
+Yo (código en la consola, tú lo pegas): la ruta POST /api/posts, la forma
+    de obtener un token, el secreto en una variable de entorno, los tests.
+Listo cuando: sin token o con token inválido → 401; token válido → 201.
+
+[Cliente] ──POST + "Authorization: Bearer <token>"──▶ [middleware JWT] ──ok──▶ [POST /api/posts]
+   yo (curl/test)                                           TÚ                     yo
+                                                            └─falla──▶ 401
+```
+
+**Preguntas** (responde, por ejemplo, "1b 2a 3a…"):
+
+1. ¿Qué sabes de autenticación?
+   a) Nada todavía
+   b) Sé qué es un login y una sesión, pero no JWT
+   c) He usado JWT sin saber cómo funciona por dentro
+   d) Entiendo JWT (header.payload.firma) y nunca escribí un middleware
+
+2. ¿Qué tal te manejas con TypeScript y Hono?
+   a) Es la primera vez
+   b) Entiendo las rutas GET que ya hay en `src/index.ts`
+   c) He escrito rutas en Hono
+   d) He escrito middlewares en Hono u otro framework
+
+3. ¿Hasta dónde quieres llegar dentro del middleware?
+   a) Usar `verify()` de `hono/jwt`, que comprueba la firma, para centrarte en el flujo: header → token → 401 o seguir (recomendado para empezar)
+   b) Comprobar tú también la firma HMAC a mano con Web Crypto (más difícil y más profundo)
+
+4. ¿Cómo conseguimos un token válido para probar?
+   a) Una ruta `POST /api/login` con un usuario fijo, que lo escribo yo (recomendado: se parece a una app real)
+   b) Un script que imprime un token
+
+5. ¿Quién conecta el middleware a las rutas con `app.use(...)`?
+   a) Tú, para ver cómo se aplica un middleware solo a algunas rutas
+   b) Yo
+
+6. ¿Con qué ejecutas el proyecto? a) Node b) Bun c) No lo sé
+   Las dependencias no están instaladas. Cuando me lo confirmes, te propongo el comando exacto con versiones fijas, y no instalo nada sin tu permiso.
+
+7. Si te atascas y me pides la solución, ¿dónde la pongo?
+   a) En la consola, y tú la copias a tu código (recomendado: esa fricción te obliga a leerla y aprendes más)
+   b) Directamente en tu código
+   En los dos casos te explico por qué funciona así.
+
+8. ¿Creo `.code-mentor/memory/auth/0001-jwt-middleware-progress.md` para guardar tu progreso entre sesiones? Si dices que sí, ¿añado `.code-mentor/` al `.gitignore` para dejarlo fuera de git?
+
+9. ¿Añado a `AGENTS.md` una línea para que en este repo use siempre el modo de aprendizaje y no edite tu código sin que me lo pidas?
+RESULT_FINAL success 5 0.2970492

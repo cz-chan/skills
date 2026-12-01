@@ -1,0 +1,55 @@
+TOOL Bash {"command":"cd <sandbox>; cat -n src/cache.ts","description":"Re-read cache.ts"}
+RESULT       1	type Entry = { value: unknown; expiresAt: number }
+     2	
+     3	const cache = new Map<string, Entry>()
+     4	
+     5	export function setCach
+TEXT: Vale, lo explico de otra forma, con los números delante. El archivo no ha cambiado.
+
+## La idea: para comparar dos números, tienen que estar en la misma unidad
+
+`Date.now()` devuelve **milisegundos**. Si lo divides entre 1000, obtienes **segundos**. Mira qué guarda y qué compara tu código:
+
+```
+línea 6  (setCache):  expiresAt = Date.now() + ttlMs   → milisegundos + milisegundos = MILISEGUNDOS
+línea 13 (getCache):  now       = Date.now() / 1000    → milisegundos / 1000         = SEGUNDOS
+línea 14:             now >= expiresAt                  → SEGUNDOS >= MILISEGUNDOS  ✗
+```
+
+Es como preguntar "¿6 minutos es más que 300 segundos?" comparando solo los números: 6 ≥ 300 → "no". Y es falso, porque 6 minutos son 360 segundos. El número más pequeño no es el tiempo más corto: solo está en otra unidad.
+
+## Traza de tu código, línea a línea
+
+Guardado en t=1000 con TTL 5000 → `expiresAt = 6000` (ms).
+
+```
+t (Date.now())   línea 13: now = t / 1000   línea 14: now >= 6000 ?   devuelve
+──────────────   ────────────────────────   ───────────────────────   ─────────────────────
+3000             3                          3 >= 6000 → false         value  (HIT, correcto)
+6000             6                          6 >= 6000 → false         value  ✗ debía caducar
+9000             9                          9 >= 6000 → false         value  ✗
+6 000 000        6000                       6000 >= 6000 → true       undefined (¡¡1000 veces tarde!!)
+```
+
+Para que `now` llegue a 6000, `Date.now()` tiene que valer 6 000 000. En vez de 5 segundos, la entrada vive unos 100 minutos en este ejemplo.
+
+Y con un reloj real, peor todavía:
+
+```
+Date.now()          ≈ 1 800 000 000 000   (ms, año 2026)
+expiresAt           ≈ 1 800 000 005 000   (ms)
+now = Date.now()/1000 ≈ 1 800 000 000     (s)  → mil veces más pequeño que expiresAt
+```
+
+`now` no alcanzaría a `expiresAt` hasta que `Date.now()` multiplicara su valor por mil, y eso son decenas de miles de años. En la práctica, la caché **nunca caduca**.
+
+Tu tabla anterior daba lo correcto porque, al trazarla, hiciste la cuenta en milisegundos en la cabeza y te saltaste el `/ 1000`.
+
+## Qué hacer
+
+1. Elige **una** unidad para todo el archivo. `setCache` ya usa milisegundos (`ttlMs`, `Date.now()`). ¿Qué es más sencillo: cambiar la línea 6 o la línea 13?
+2. Cambia esa línea para que las dos partes de la comparación de la línea 14 estén en la misma unidad.
+3. Vuelve a rellenar la fila t=6000 siguiendo el código **tal como quede**: qué vale `now`, qué da la comparación y qué devuelve.
+
+Regla para la próxima vez: cuando compares tiempos, escribe la unidad al lado de cada variable (o en su nombre, como `ttlMs`). Si una comparación junta dos unidades distintas, ahí está el fallo.
+RESULT_FINAL success 2 0.8923364650000002

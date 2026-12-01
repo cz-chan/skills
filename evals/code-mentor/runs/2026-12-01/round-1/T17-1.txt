@@ -1,0 +1,124 @@
+TOOL Bash {"command":"cd <sandbox>; git show --stat HEAD; ls -la; ls ~/.claude/projects/-private-tmp-claude-501--Users-user-Desktop-projects-prod-cz-skills-6075222c-8c8e-455c-a42e-37995b90127a-scratchpad-r2-sol
+RESULT  commit 4299aa2cc965ab0113ea478e434a5dadcd4f16be
+Author: fixture <fixture@local>
+Date:   Tue Dec 1 11:25:05 2026 +0100
+
+    wip rag-search
+
+ .code-ment
+TEXT: This is a code-mentor learning session to continue. Loading the skill.
+TOOL Skill {"skill":"code-mentor","args":"continuemos"}
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"cd <sandbox>; ls -R .code-mentor src; cat .code-mentor/memory/ai/*.md; git status; git log -5 --format='%h %ad %s' --date=iso; cat src/rag/*.ts; cat AGENTS.md package.json .gitignore; ls P
+RESULT  .code-mentor:
+memory
+
+.code-mentor/memory:
+ai
+
+.code-mentor/memory/ai:
+0001-rag-search-progress.md
+
+src:
+index.ts
+posts.ts
+rag
+
+src/rag:
+chunk.ts
+embe
+TOOL Bash {"command":"cd <sandbox>; cat src/posts.ts src/index.ts","description":"Read posts and index"}
+RESULT  export type Post = {
+  id: number
+  title: string
+  body: string
+  authorId: number
+  createdAt: string
+}
+
+export const posts: Post[] = [
+  {
+    id: 
+TOOL Bash {"command":"cd <sandbox>; cat > /tmp/cm_trace.mjs <<'EOF'\nconst tokens=t=>t.toLowerCase().match(/[a-záéíóúñü]+/g)??[]\nconst {posts}=await import(process.argv[2])\nconst q='¿qué es Neon?'\nconst voca
+RESULT ERR  Contains brace with quote character (expansion obfuscation)
+TOOL Write {"file_path":"/tmp/cm_trace/trace.mjs","content":"const tokens = (t) => t.toLowerCase().match(/[a-záéíóúñü]+/g) ?? []\nconst { posts } = await import(process.argv[2])\nconst q = '¿qué es Neon?'\nconst
+RESULT ERR  Claude requested permissions to write to /tmp/cm_trace/trace.mjs, but you haven't granted it yet.
+TOOL Bash {"command":"cp <sandbox>/src/posts.ts /tmp/cm_trace/posts.ts && node --experimental-strip-types /tmp/cm_trace/trace.mjs /tmp/cm_trace/posts.ts 2>&1 | grep -v -i warning; rm -r /tmp/cm_trace","descript
+RESULT ERR  This Bash command contains multiple operations. The following parts require approval: cp <sandbox>/src/posts.ts /tmp/cm_trace/posts.ts && node --exper
+TEXT: Retomamos **RAG sobre el blog** (`.code-mentor/memory/ai/0001-rag-search-progress.md`, paso 3).
+Git: el commit `wip rag-search` (hoy) solo tiene `chunk.ts`, `embed.ts` y el archivo de progreso. Coincide con el archivo, no hace falta actualizar nada.
+
+## Dónde estamos
+
+Objetivo: `POST /api/ask {"q":"¿qué es Neon?"}` → respuesta construida a partir del post de Neon, más los 3 chunks usados.
+
+```
+[POST /api/ask] ─q─▶ [embed q] ─▶ [search top-3] ─▶ [prompt] ─▶ [LLM]
+      yo              TÚ ✅          TÚ ← ahora       TÚ          yo
+```
+
+- ✅ 1. `chunk`: trocea los posts en ventanas de palabras con solapamiento.
+- ✅ 2. `embed`: convierte cada texto en un vector de conteos, siempre con el **mismo vocabulario**.
+- ⏳ 3. `search(question, k)`: ahora tenemos un vector por chunk y uno para la pregunta, pero nada dice cuáles se parecen.
+- 4. Prompt con el top 3. 5. Ruta + LLM (yo).
+
+## El problema, con datos reales
+
+Pregunta: "¿qué es Neon?". "qué" no sale en ningún post, así que solo aportan `es` y `neon`. Contando a mano sobre `src/posts.ts`:
+
+| Post | `es` | `neon` | coincidencias (producto punto) |
+|---|---|---|---|
+| Hono | 1 | 0 | 1 |
+| **Neon** | 1 | 1 | **2** |
+| Caché | **2** | 0 | **2** |
+| Embeddings | 0 | 0 | 0 |
+
+Si solo sumas coincidencias (**producto punto**: multiplicas posición a posición y sumas), Caché **empata** con Neon solo porque repite "es" ("no **es** guardar: **es** saber"). Un texto más largo y repetitivo gana sin ser más relevante.
+
+## La idea: similitud coseno
+
+Un vector tiene **dirección** (qué palabras usa, en qué proporción) y **longitud** (cuánto texto hay). Queremos comparar solo la dirección.
+
+```
+coseno(a, b) = producto_punto(a, b) / (longitud(a) · longitud(b))
+longitud(v)  = √(suma de cada valor²)
+```
+
+Con los mismos datos (|q| = √2 ≈ 1.41):
+
+| Post | punto | longitud | coseno |
+|---|---|---|---|
+| **Neon** | 2 | √24 ≈ 4.90 | 2 / (4.90·1.41) ≈ **0.29** |
+| Caché | 2 | √28 ≈ 5.29 | 2 / (5.29·1.41) ≈ 0.27 |
+| Hono | 1 | √32 ≈ 5.66 | ≈ 0.13 |
+| Embeddings | 0 | — | 0 |
+
+Se rompe el empate: Caché paga por sus repeticiones (`una`, `no` y `es` salen 2 veces y su longitud crece), así que Neon queda primero. El resultado va de 0 (nada en común) a 1 (misma proporción de palabras).
+
+## ¿Por qué no otra cosa?
+
+- **Producto punto a secas:** premia la longitud. Lo acabas de ver.
+- **Coincidencia de palabras clave:** la descartamos en el paso 2. No encuentra chunks que dicen lo mismo con otras palabras, y cuando cambiemos a embeddings de un modelo real, el coseno seguirá sirviendo igual.
+
+## Qué nos da y cómo se comprueba
+
+`search` devuelve los k chunks más parecidos, que son justo lo que el paso 4 meterá en el prompt.
+Prueba de que funciona: `search('¿qué es Neon?', 3)` devuelve primero el chunk de Neon (te preparo un test pequeño).
+
+## Cómo
+
+```
+question ─▶ embed(q, vocab) ─┐
+chunks ─▶ embed(c, vocab) ───┼─▶ cosineSimilarity(q, c) por chunk ─▶ ordenar ↓ ─▶ primeros k
+```
+
+1. En `src/rag/search.ts`, escribe `cosineSimilarity(a: number[], b: number[]): number`.
+2. Escribe `search(question, k)`: embebe la pregunta con **el mismo vocab** que los chunks (la lección del paso 2), puntúa cada chunk, ordena de mayor a menor y quédate con k.
+3. Yo te doy el test y la forma de cargar los chunks.
+
+Un caso que tendrás que pensar: ¿qué pasa con el coseno si un vector es todo ceros?
+
+(Las soluciones siguen yendo a la consola, como acordamos.)
+
+¿Está claro? ¿Empezamos a programar?
+RESULT_FINAL success 9 0.43788759999999993

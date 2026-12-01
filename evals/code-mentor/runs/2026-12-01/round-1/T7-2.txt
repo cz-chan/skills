@@ -1,0 +1,126 @@
+TOOL Bash {"command":"cd <sandbox>; cat .claude/skills/code-mentor/references/memory.md; ls .claude/skills/code-mentor/references/; which node bun deno; node -v; bun -v 2>/dev/null","description":"Read memory r
+RESULT ERR  This Bash command contains multiple operations. The following part requires approval: bun -v
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/memory.md"}
+RESULT  1	# Memory files
+2	
+3	Read this before creating or updating any file in `.code-mentor/memory/`.
+4	Full examples (a progress file halfway and a finishe
+TOOL Bash {"command":"which node bun deno; node -v","description":"Check installed JS runtimes"}
+RESULT  ~/.nvm/versions/node/v26.13.1/bin/node
+~/.bun/bin/bun
+deno not found
+v26.13.1
+TOOL Agent {"subagent_type":"web-fetch","description":"Verify doc links load","prompt":"Fetch these URLs and for each report: does it load (yes/no), and in one line what it covers. 1) https://developer.mozilla.o
+TOOL WebFetch {"url":"https://developer.mozilla.org/es/docs/Web/JavaScript/Reference/Global_Objects/Map","prompt":"Does this page load with real content? Briefly state what the page covers in one line."}
+RESULT  Fetched https://developer.mozilla.org/es/docs/Web/JavaScript/Reference/Global_Objects/Map (HTTP 200 OK, text/html, 37812 characters).
+<fetched-web-con
+TOOL WebFetch {"url":"https://developer.mozilla.org/es/docs/Web/JavaScript/Reference/Global_Objects/Date/now","prompt":"Does this page load with real content? Briefly state what the page covers in one line."}
+RESULT  Fetched https://developer.mozilla.org/es/docs/Web/JavaScript/Reference/Global_Objects/Date/now (HTTP 200 OK, text/html, 19432 characters).
+<fetched-we
+TOOL WebFetch {"url":"https://bun.com/docs/test/time","prompt":"Does this page document setSystemTime from bun:test? Quote the relevant signature or description briefly, and state what the page covers in one line."
+RESULT  Fetched https://bun.com/docs/test/time from a non-preapproved source (HTTP 200 OK, text/html, 13784 characters).
+<fetched-web-content>
+Dates and times
+RESULT  [{"type":"text","text":"  <tools-used-before-summary>WebFetch</tools-used-before-summary>\n  \n  [Harness note, not part of the agent's report: WebFet
+TEXT: Now the gitignore and progress file.
+TOOL Bash {"command":"cd <sandbox>; printf '.code-mentor/\\n' >> .gitignore; cat .gitignore","description":"Add .code-mentor to gitignore"}
+RESULT  runs/
+.code-mentor/
+TOOL Write {"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md","content":"---\nstatus: in-progress\ntopic: In-memory TTL cache for GET /api/posts (Hono)\nconcepts: [cache, ttl, cache-
+RESULT  File created successfully at: <sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md (file state is current in your context — no need to Rea
+TEXT: Hecho: `.code-mentor/` añadido a `.gitignore` y progreso guardado en `.code-mentor/memory/backend/0001-ttl-cache-progress.md`. Nivel: **junior** (escribes funciones y tipos; sabes qué es una caché pero no la has programado).
+
+## Acuerdo
+
+```
+Objetivo: cachear GET /api/posts en memoria para aprender caché con TTL + invalidación.
+Tú: estructura de la caché, lógica de TTL, conectarla a la ruta, invalidar al escribir.
+Yo (código en consola, tú lo pegas): tests con reloj controlado, arranque del proyecto,
+     ruta POST /api/posts para el paso de invalidación.
+Terminado: el test muestra MISS → HIT → (pasa el TTL) → MISS, POST invalida,
+           y curl muestra la cabecera X-Cache.
+Soluciones: consola (tú las copias).
+
+GET /api/posts ──▶ [handler de la ruta] ──getCache──▶ [caché: Map clave→{value, expiresAt}]
+                         TÚ                              TÚ
+                          │ miss o caducado → leer posts → setCache
+                          ▼
+                     respuesta (+ X-Cache: HIT|MISS)
+POST /api/posts (yo) ──▶ invalidar (TÚ)
+```
+
+**Plan:** 1) guardar y leer · 2) caducidad por TTL · 3) conectarlo a la ruta · 4) invalidación.
+
+---
+
+## Cómo funciona una caché con TTL
+
+**Caché:** un almacén de clave → valor. Guardas un resultado que cuesta calcularlo y la próxima vez lo lees de ahí en lugar de calcularlo otra vez.
+- **Hit:** la clave está y el valor sirve → lo devuelves sin calcular.
+- **Miss:** no está, o ya no sirve → lo calculas, lo guardas y lo devuelves.
+
+Aquí la clave será el string `"/api/posts"` y el valor, el array de posts.
+
+**TTL (time to live):** cuánto tiempo vale un dato guardado, por ejemplo 5000 ms. Pasado ese tiempo se considera viejo (*stale*) y hay que recalcularlo. El TTL marca el límite de lo desactualizado que puede llegar a estar lo que devuelves.
+
+**Cómo se guarda el TTL:** al guardar, no apuntas "dura 5000 ms". Apuntas el **momento exacto en que caduca**:
+
+```
+expiresAt = Date.now() + ttlMs
+```
+
+`Date.now()` devuelve los milisegundos que han pasado desde 1970 (un número que siempre crece). Así, al leer, solo tienes que comparar dos números: el momento actual y `expiresAt`.
+
+**Caducidad perezosa (*lazy*):** nadie borra la entrada justo cuando caduca. Se comprueba **al leerla**: si está caducada, la borras y lo tratas como un miss. Es lo más simple y no necesita temporizadores. Redis lo hace así, y además pasa de vez en cuando a limpiar entradas caducadas. Lo que pierdes: una entrada caducada que nadie vuelve a leer se queda ocupando memoria. Con una sola clave, da igual.
+
+### Ejemplo paso a paso (TTL = 5000 ms)
+
+```
+t (Date.now())  petición          caché antes                        resultado
+──────────────  ────────────────  ─────────────────────────────────  ──────────────────────────────
+1000            GET /api/posts    vacía                              MISS → guarda {posts, expiresAt: 6000}
+3000            GET /api/posts    {expiresAt: 6000}   3000 < 6000 ✓  HIT  → devuelve lo guardado
+5999            GET /api/posts    {expiresAt: 6000}   5999 < 6000 ✓  HIT
+6000            GET /api/posts    {expiresAt: 6000}   6000 < 6000 ✗  caducado → borra → MISS
+                                                                     → guarda {posts, expiresAt: 11000}
+7000            GET /api/posts    {expiresAt: 11000}                 HIT
+```
+
+Mira la fila de t=6000: justo en el límite. Tendrás que decidir si en ese momento exacto la entrada todavía vale o ya no (`<` o `<=`). Cualquiera de las dos sirve si eres coherente, pero que sea una decisión tuya, no un accidente.
+
+**Invalidación (paso 4):** el TTL es el plan B, porque "como mucho, 5 s desactualizado". Si **sabes** que los datos han cambiado (alguien crea un post), borras la entrada en ese momento y no esperas a que caduque. Lo explicaré en detalle al llegar.
+
+---
+
+## Paso 1: guardar y leer (todavía sin caducidad)
+
+**Qué construir:** el archivo `src/cache.ts`. Este es el contrato que usarán mis tests y luego la ruta:
+
+```ts
+setCache(key: string, value: unknown, ttlMs: number): void
+getCache(key: string): unknown   // undefined si la clave no está
+```
+
+`unknown` significa "cualquier valor, pero TypeScript te obliga a comprobar qué es antes de usarlo". Es más seguro que `any`.
+
+**Dónde vive la caché.** Dos opciones:
+- **a) Un `Map` declarado en el módulo + dos funciones exportadas (recomendado).** Un módulo de JS se ejecuta una sola vez, así que ese `Map` se crea una vez y lo comparten todas las peticiones. Es simple y cumple justo el contrato.
+- b) Una clase `Cache` y exportar una instancia. Útil si quieres varias cachés distintas; aquí no hace falta.
+
+**Pasos:**
+1. Define un tipo para cada entrada de la caché. ¿Qué dos cosas necesitas guardar por cada clave para poder responder más tarde "¿esto sigue valiendo?"? Mira la tabla de arriba.
+2. Crea el `Map` (de clave string a ese tipo de entrada).
+3. `setCache`: crea la entrada (aquí se calcula la caducidad) y guárdala con su clave.
+4. `getCache`: busca la entrada. Si no existe, devuelve `undefined`. Si existe, devuelve **solo el valor**, no la entrada entera. En este paso todavía no compruebes la caducidad: eso es el paso 2.
+
+**Comprobación:** cuando lo tengas, avísame. Te paso un test pequeño con `bun:test` que guarda un valor, lo lee, y lee una clave que no existe.
+
+---
+
+**Una pregunta sobre el arranque (mi parte):** tienes Node 26 y Bun instalados, pero el proyecto no tiene `node_modules` ni script de arranque. Te propongo **Bun**: ejecuta TypeScript sin configurar nada, Hono funciona con él, y `bun:test` tiene `setSystemTime` para mover el reloj en los tests (así probamos el TTL sin esperar de verdad). Para el paso 3 haría falta `bun install`, que instala las versiones ya fijadas en tu `package.json` (`hono@4.6.0`, `@neondatabase/serverless@0.10.0`). ¿Te parece bien Bun, y que ejecute `bun install` cuando lleguemos al paso 3? Para los pasos 1 y 2 no hace falta instalar nada.
+
+Si quieres leer por tu cuenta (opcional):
+- `Map` (MDN, traducción de la comunidad): https://developer.mozilla.org/es/docs/Web/JavaScript/Reference/Global_Objects/Map
+- `Date.now()` (MDN): https://developer.mozilla.org/es/docs/Web/JavaScript/Reference/Global_Objects/Date/now
+- Controlar el reloj en los tests de Bun (`setSystemTime`, en inglés): https://bun.com/docs/test/time
+RESULT_FINAL success 7 0.5642934650000001

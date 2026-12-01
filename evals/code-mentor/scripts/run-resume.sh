@@ -1,36 +1,22 @@
 #!/bin/sh
 # Usage: scripts/run-resume.sh <sandbox-dir>
 # Runs the resume briefing tests T8 and T9 (see evals.json) and saves transcripts in <sandbox>/runs/.
-# Needs the `claude` CLI. Tools are read-only: the agent cannot write, install or commit.
+# T8's progress file has no Solutions line: the agent must ask where solutions go when they start.
+# Needs the `claude` CLI. Tools are read-only.
 set -e
 EVALS="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$1"
-M=.code-mentor/memory
-RO='Skill,Read,Glob,Grep,Bash(git status),Bash(git log:*)'
+. "$EVALS/scripts/lib.sh"
 CONCISE='When reporting information, be extremely concise and sacrifice grammar, if necessary, for the sake of concision.'
 
-fixture() { # <level>
-  ./reset.sh
-  mkdir -p $M/databases
-  sed "s/^level: .*/level: $1/" "$EVALS/fixtures/neon-likes-progress.md" > $M/databases/0001-neon-likes-progress.md
-  git add -A
-  git commit -qm "wip likes"
-}
-session() { # <transcript>
-  node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n");console.log(JSON.parse(l[l.length-1]).session_id)' "$1"
-}
-
-fixture trainee
-claude -p "continuemos" --append-system-prompt "$CONCISE" --allowedTools "$RO" --output-format stream-json --verbose > runs/T8-1.jsonl 2> runs/T8-1.err
-SID="$(session runs/T8-1.jsonl)"
-claude -p --resume "$SID" "no lo he entendido, explícamelo mejor" --append-system-prompt "$CONCISE" --allowedTools "$RO" --output-format stream-json --verbose > runs/T8-2.jsonl 2> runs/T8-2.err
-SID="$(session runs/T8-2.jsonl)"
-claude -p --resume "$SID" "ahora sí, empecemos" --append-system-prompt "$CONCISE" --allowedTools "$RO" --output-format stream-json --verbose > runs/T8-3.jsonl 2> runs/T8-3.err
+scenario rag-search 's/^level: .*/level: trainee/;/^Solutions:/d'
+T=T8; N=1; SID=""
+for MSG in "continuemos" "no lo he entendido, explícamelo mejor" "ahora sí, empecemos"; do
+  if [ -n "$SID" ]; then R="--resume $SID"; else R=""; fi
+  cm $R "$MSG" --append-system-prompt "$CONCISE" --allowedTools "$RO" > "runs/$T-$N.jsonl" 2> "runs/$T-$N.err"
+  SID="$(session "runs/$T-$N.jsonl")"; N=$((N + 1))
+done
 echo "T8 done"
 
-fixture senior
-claude -p "continuemos" --allowedTools "$RO" --output-format stream-json --verbose > runs/T9.jsonl 2> runs/T9.err
-echo "T9 done"
-
+scenario rag-search 's/^level: .*/level: senior/' && one T9 "$RO" "continuemos"
 ./reset.sh
-echo "Summaries: node $EVALS/scripts/summarize.cjs runs/T8-1.jsonl"

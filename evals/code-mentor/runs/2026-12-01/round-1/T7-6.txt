@@ -1,0 +1,87 @@
+TOOL Bash {"command":"cd <sandbox>; git status --short; cat -n src/cache.ts; cat -n src/index.ts","description":"Re-read cache.ts and index.ts"}
+RESULT   M .gitignore
+?? src/cache.ts
+     1	type Entry = { value: unknown; expiresAt: number }
+     2	
+     3	const cache = new Map<string, Entry>()
+     4	
+
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md","old_string":"- [ ] 2. getCache","new_string":"- [x] 2. getCache"}
+RESULT  The file <sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md has been updated successfully.
+TOOL Read {"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md","offset":30,"limit":25}
+RESULT  30	- [x] 1. src/cache.ts: entry type {value, expiresAt}, Map, setCache(key, value, ttlMs), getCache(key) (no expiry yet)
+31	- [x] 2. getCache honours 
+TOOL Bash {"command":"cd <sandbox>/.code-mentor/memory/backend && python3 - <<'EOF'\np='0001-ttl-cache-progress.md'\ns=open(p).read()\nstart=s.index('## Current step\\n')\nend=s.index('## Log\\n')\ncur='''## Cu
+RESULT ERR  This Bash command contains multiple operations. The following part requires approval: python3 -
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md","old_string":"Step 2: getCache must honour TTL. Problem: today an entry lives forever, so GET would 
+RESULT  The file <sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md has been updated successfully.
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md","old_string":"so a read only compares two numbers.\n","new_string":"so a read only compares two numb
+RESULT  The file <sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md has been updated successfully.
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md","old_string":"- src/cache.ts: (to be created by user)","new_string":"- src/cache.ts: setCache/getCac
+RESULT  The file <sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md has been updated successfully.
+TEXT: Correcto. Ahora `now` y `expiresAt` están los dos en ms, y en t=6000 la comparación `6000 >= 6000` da `true`, así que borra la entrada y devuelve `undefined` (`src/cache.ts:13-16`). Lo he comprobado leyendo el código, **no ejecutándolo**. No hago commit. Progreso guardado, con lo de la unidad apuntado en el log.
+
+---
+
+## Paso 3: conectar la caché a `GET /api/posts`
+
+### La idea: *cache-aside*
+
+Es el patrón más común: la ruta pregunta primero a la caché, y solo si no hay nada va a la fuente de los datos.
+
+```
+GET /api/posts
+      │
+      ▼
+ getCache(KEY) ──── tiene valor ──▶ responder con él          X-Cache: HIT
+      │
+   undefined
+      ▼
+ leer posts (la "fuente") ──▶ setCache(KEY, posts, TTL) ──▶ responder   X-Cache: MISS
+```
+
+Ahora mismo, `posts` es un array en memoria, así que leerlo no cuesta nada. Imagina que es una consulta a Neon que tarda 200 ms: eso es lo que la caché te ahorra. El patrón es el mismo.
+
+### Traza (TTL 5000)
+
+```
+t       getCache(KEY)          acción                            respuesta
+1000    undefined (vacía)      leer posts, setCache → exp 6000   posts  X-Cache: MISS
+2500    posts (2500 < 6000)    —                                  posts  X-Cache: HIT
+6000    undefined (caducada)   leer posts, setCache → exp 11000  posts  X-Cache: MISS
+```
+
+El cliente recibe los mismos datos en los tres casos. Solo cambia de dónde salen. La cabecera `X-Cache` sirve para **ver** desde fuera qué ha pasado. Es una convención, no un estándar, pero muchos CDN la usan.
+
+### Tres decisiones que tienes que tomar
+
+1. **La clave.** Usarás la misma clave en el paso 4 para invalidar. Si escribes el string a mano en dos sitios y te equivocas en una letra, la invalidación no borra nada y no da ningún error. ¿Cómo evitas escribirla dos veces?
+2. **Cómo detectas un hit.** `getCache` devuelve `undefined` cuando no hay nada. Hay dos formas de comprobarlo: "¿es verdadero?" o "¿es distinto de `undefined`?". Con posts da igual (un array, aunque esté vacío `[]`, cuenta como verdadero). Pero si mañana cacheas un contador que vale `0`, ¿cuál de las dos lo trataría mal y por qué?
+3. **El tipo.** `getCache` devuelve `unknown`, y TypeScript no te deja usar un `unknown` como si fuera `Post[]` sin decirle algo. Dos opciones:
+   - a) En la ruta, decirle a TS "confía en mí, es `Post[]`" (una aserción de tipo con `as`). Es lo más rápido. El riesgo: si te equivocas, TS no lo detecta.
+   - b) Hacer `getCache` genérica, para que quien llama indique el tipo que espera. Es más limpio si la caché va a guardar cosas distintas.
+
+   Te recomiendo **a)** por ahora: un solo uso y menos piezas nuevas a la vez. Ojo: con ninguna de las dos se comprueba nada mientras el programa se ejecuta. Es solo una promesa a TypeScript.
+
+### Pasos
+
+1. En `src/index.ts`, importa tus dos funciones de `./cache`.
+2. Define el TTL como constante con la unidad en el nombre (ya sabes por qué 😉).
+3. En el handler de `GET /api/posts`: consulta la caché. Si hay hit, pon la cabecera y responde. Si no, lee los posts, guárdalos en la caché, pon la cabecera y responde.
+4. Para la cabecera, Hono tiene `c.header('Nombre', 'valor')`. Llámalo antes del `return c.json(...)`.
+
+No toques `GET /api/posts/:id`: esa ruta se queda sin caché.
+
+### Cómo lo comprobamos
+
+No puedes instalar nada, así que no hay comprobación de tipos ni servidor que arrancar. Cuando lo tengas, rellena esta traza siguiendo **tu** código línea a línea, con TTL de 5000:
+
+```
+t       ¿qué devuelve getCache?   ¿llama a setCache?   X-Cache
+1000    ?                          ?                    ?
+4000    ?                          ?                    ?
+6000    ?                          ?                    ?
+```
+
+Y responde en una línea a la pregunta 2 (el contador que vale `0`).
+RESULT_FINAL success 8 1.1723448650000006

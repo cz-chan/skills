@@ -1,0 +1,66 @@
+TOOL Bash {"command":"cd <sandbox>; ls src/middleware; git status --short","description":"Check whether rate-limit file exists"}
+RESULT  logger.ts
+TOOL Write {"file_path":"<sandbox>/src/middleware/rate-limit.ts","content":"import type { MiddlewareHandler } from 'hono'\n\ntype Entry = { count: number; windowStart: number }\n\nexport const rateLimit = ({ lim
+RESULT  File created successfully at: <sandbox>/src/middleware/rate-limit.ts (file state is current in your context — no need to Read it back)
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/memory.md"}
+RESULT  1	# Memory files
+2	
+3	Read this before creating or updating any file in `.code-mentor/memory/`.
+4	Full examples (a progress file halfway and a finishe
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/frameworks/0001-rate-limit-middleware-progress.md","old_string":"Next: user writes the counter: a Map from IP to { count, windowStart }.
+RESULT  The file <sandbox>/.code-mentor/memory/frameworks/0001-rate-limit-middleware-progress.md has been updated successfully. (file state is current in your
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/frameworks/0001-rate-limit-middleware-progress.md","old_string":"updated: 2026-11-28","new_string":"updated: 2026-12-01"}
+RESULT  The file <sandbox>/.code-mentor/memory/frameworks/0001-rate-limit-middleware-progress.md has been updated successfully. (file state is current in your
+TEXT: Escrito el middleware completo en `src/middleware/rate-limit.ts` (lo pediste en el fichero, así que esta vez no te lo dejé en consola).
+
+**Aún no lo he ejecutado:** no hay `node_modules` ni script de arranque, así que no está probado. Se prueba en el paso 3.
+
+## Cómo funciona
+
+```ts
+const entry = hits.get(ip)
+
+if (!entry || now - entry.windowStart >= windowMs) {
+  hits.set(ip, { count: 1, windowStart: now })   // ventana nueva
+} else {
+  entry.count++                                    // misma ventana
+}
+
+if (hits.get(ip)!.count > limit) return c.json({ error: 'Too Many Requests' }, 429)
+await next()
+```
+
+**Ventana nueva en dos casos** (las filas `t=0` y `t=61` de la tabla):
+- `!entry`: la IP nunca ha pasado por aquí.
+- `now - entry.windowStart >= windowMs`: desde que empezó su ventana ha pasado al menos un minuto. Esa era la pregunta que te dejé: la ventana caducó cuando *el tiempo transcurrido* llega a `windowMs`.
+
+**`entry.count++` modifica el Map directamente.** `entry` es una referencia al mismo objeto guardado en `hits`, no una copia, así que no hace falta otro `set`.
+
+**`> limit`, no `>=`.** Con `limit=10` la petición 10 tiene `count=10` y pasa. La 11 tiene `count=11` y es bloqueada. Con `>=` solo pasarían 9.
+
+**El 429 hace `return` y no llama a `next()`.** Es tu lección del paso 1 al revés: allí olvidar `next()` era el fallo, aquí cortar la cadena es justo lo que queremos. Hono usa la respuesta devuelta y la ruta nunca se ejecuta.
+
+Traza con `limit=10`, `windowMs=60000`, IP `1.2.3.4`:
+
+| t (s) | entry antes | rama | count | resultado |
+|---|---|---|---|---|
+| 0 | — | nueva | 1 | `next()` → 200 |
+| 30 | count 9, start 0 | `++` | 10 | `next()` → 200 |
+| 45 | count 10, start 0 | `++` | 11 | **429** |
+| 61 | count 11, start 0 | 61000−0 ≥ 60000 → nueva | 1 | `next()` → 200 |
+
+Un detalle: mientras está bloqueada, `count` sigue subiendo (12, 13…). No pasa nada, porque solo importa que sea `> limit`, y se reinicia al caducar la ventana.
+
+## Antes de seguir
+
+Una pregunta, para comprobar que lo has entendido, ya que no lo escribiste tú. Si cambio la condición a `now - entry.windowStart > windowMs` (quito el `=`), ¿qué pasa con una petición que llega justo en `t=60` (exactamente 60000 ms)?
+
+a) Nada, da igual
+b) Cuenta en la ventana vieja: si ya llevaba 10, da 429 aunque el minuto ya pasó
+c) Lanza un error
+d) Abre dos ventanas a la vez
+
+Progress file actualizado (paso 2 escrito, sin probar).
+
+¿Respondes, y luego paso 3 (montarlo en `/api/*` y probarlo), o lo dejamos aquí?
+RESULT_FINAL success 6 0.6365668000000001

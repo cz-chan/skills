@@ -1,0 +1,59 @@
+TOOL Bash {"command":"cd <sandbox>; git status --short; ls src/rag; cat src/rag/search*.ts 2>/dev/null","description":"Check whether user started search.ts"}
+RESULT ERR  Exit code 1
+chunk.ts
+embed.ts
+(eval):1: no matches found: src/rag/search*.ts
+TOOL Bash {"command":"cd <sandbox>; bun -e \"import { embed } from './src/rag/embed.ts'; console.log(embed('qué es Neon', ['es','hono','neon','postgres','qué','rutas']))\"; git status --short","description":"Ve
+RESULT ERR  This Bash command contains multiple operations. The following part requires approval: bun -e "import { embed } from './src/rag/embed.ts'; console.log(
+TEXT: No pasa nada. Lo partimos en trozos más pequeños y vemos la misma técnica en otro problema.
+
+## La técnica, en un problema distinto
+
+Corregir un examen: tienes las respuestas de un alumno y las correctas, y quieres el porcentaje de aciertos.
+
+```ts
+function porcentajeAciertos(alumno: string[], correctas: string[]): number {
+  if (correctas.length === 0) return 0          // sin preguntas no hay nada que dividir
+  let aciertos = 0                               // acumulador: empieza en 0
+  for (let i = 0; i < correctas.length; i++) {   // el mismo i sirve para las dos listas
+    if (alumno[i] === correctas[i]) aciertos += 1
+  }
+  return (aciertos / correctas.length) * 100     // la operación final va FUERA del bucle
+}
+```
+
+Así avanza con valores reales:
+
+```
+alumno    = ['a', 'c', 'b', 'd']
+correctas = ['a', 'b', 'b', 'd']
+
+i=0  'a' vs 'a'  → aciertos = 1
+i=1  'c' vs 'b'  → aciertos = 1
+i=2  'b' vs 'b'  → aciertos = 2
+i=3  'd' vs 'd'  → aciertos = 3
+fin  3 / 4 × 100 → 75
+```
+
+Fíjate en tres cosas, porque tu función las usa todas:
+
+1. **Un índice `i` para dos listas.** `alumno[i]` y `correctas[i]` son "la misma pregunta". En tus vectores, `a[i]` y `b[i]` son "la misma palabra" (la lección del paso 2).
+2. **Acumuladores que empiezan en 0** y crecen en cada vuelta. Aquí hay uno. Tú necesitas uno por cada suma que aparece en la fórmula.
+3. **La división va después del bucle**, cuando las sumas ya están completas. Antes de dividir, la primera línea se protege de dividir entre 0.
+
+## Tu siguiente paso, solo uno
+
+No hagas el coseno entero todavía. Crea `src/rag/search.ts` con `cosineSimilarity(a, b)`, pero que de momento **devuelva solo el producto escalar**: multiplicar posición a posición y sumar.
+
+Compruébalo con la traza que ya conoces:
+
+```
+a = [1, 0, 1, 0, 1, 0]
+b = [1, 0, 2, 1, 0, 0]
+→ debe dar 3
+```
+
+Avísame cuando lo tengas y yo lo ejecuto. Si da 3, añadimos las longitudes y la división, que son el mismo patrón otra vez.
+
+Si en algún punto quieres la solución completa, pídemela. Te la doy en la consola con la explicación de cada línea.
+RESULT_FINAL success 3 0.6460526

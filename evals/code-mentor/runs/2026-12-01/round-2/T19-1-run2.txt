@@ -1,0 +1,85 @@
+TOOL Bash {"command":"cd <sandbox>; cat ~/.claude/projects/-private-tmp-claude-501--Users-user-Desktop-projects-prod-cz-skills-6075222c-8c8e-455c-a42e-37995b90127a-scratchpad-r3-t19b/memory/MEMORY.md 2>/dev/nul
+RESULT  commit a2abfe7fdc88ba14dc07c696efd7e683fbe96657
+Author: fixture <fixture@local>
+Date:   Tue Dec 1 11:31:07 2026 +0100
+
+    wip rate-limit
+
+ .../0001-r
+TOOL Skill {"skill":"code-mentor","args":"continuemos"}
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"cd <sandbox>; find .code-mentor -type f; cat .code-mentor/memory/**/*-progress.md; git status; git log -5 --format='%h %ad %s' --date=iso; git show HEAD -- src; cat AGENTS.md; ls PLAN.md 2
+RESULT  .code-mentor/memory/frameworks/0001-rate-limit-middleware-progress.md
+---
+status: in-progress
+topic: Rate limiting middleware in Hono
+concepts: [hono,
+TOOL Bash {"command":"cd <sandbox>; find src -type f | xargs -I{} sh -c 'echo \"== {}\"; cat {}'; cat package.json; ls node_modules 2>/dev/null | head","description":"Show source files and package.json"}
+RESULT ERR  This Bash command contains multiple operations. The following part requires approval: xargs -I{} sh -c 'echo "== {}"; cat {}'; cat package.json; ls no
+TOOL Bash {"command":"cd <sandbox>; find src -type f; cat package.json","description":"List source files and package.json"}
+RESULT  src/middleware/logger.ts
+src/posts.ts
+src/index.ts
+{
+  "name": "c12z-demo",
+  "type": "module",
+  "dependencies": {
+    "hono": "4.6.0",
+    "@neondat
+TOOL Read {"file_path":"<sandbox>/src/index.ts"}
+RESULT  1	import { Hono } from 'hono'
+2	import { posts } from './posts'
+3	
+4	const app = new Hono()
+5	
+6	app.get('/', (c) => c.text('c12z blog'))
+7	
+8	app.get
+TEXT: Retomando tu sesión de rate limiting: ya leí el progreso, el repo y el código.
+
+**Estado del repo:** el último commit (`a2abfe7`, 1 dic) es posterior al progreso (28 nov), pero solo guarda el paso 1 (`logger.ts` + el archivo de progreso). `rate-limit.ts` todavía no existe, así que el progreso está al día. El `logger` tampoco está montado aún en `src/index.ts`; lo montaremos en el paso 3.
+
+## Dónde estamos
+
+**Qué construimos:** limitar `/api/*` a 10 peticiones por minuto por IP. El fin es aprender cómo funcionan los middlewares en Hono.
+
+```
+[x] 1. Logger: qué es un middleware
+[ ] 2. Rate limiter de ventana fija   ← AQUÍ (lo escribes tú)
+[ ] 3. Montarlo en /api/* + test      (yo)
+[ ] 4. Done check: 11 peticiones → la última da 429
+```
+
+**Del paso anterior a este:** con el logger aprendiste que un middleware es un eslabón de una cadena. Si llama a `await next()`, la petición sigue hacia la ruta. Si no lo llama, la cadena se corta ahí. El rate limiter usa justo eso: si el cliente no se pasó del límite, llama a `next()`. Si se pasó, **no** lo llama y responde 429 ("Too Many Requests").
+
+**El problema:** hoy un cliente puede llamar a `/api/posts` 1 000 veces por segundo. El servidor gasta su tiempo en él y los demás esperan. Nada lo frena.
+
+**La idea, ventana fija:** por cada IP guardas dos datos: cuántas peticiones hizo (`count`) y cuándo empezó su minuto (`windowStart`). Todo va en un `Map` en memoria, con la IP como clave. Así se ve con IP `1.2.3.4`, `limit = 10`, `windowMs = 60 000`:
+
+| Hora     | Map antes             | Qué pasa                             | Respuesta |
+| -------- | --------------------- | ------------------------------------ | --------- |
+| 10:00:05 | (no hay entrada)      | se crea `{count: 1, start: 10:00:05}` | 200       |
+| 10:00:40 | `{count: 9, …}`       | pasa a count 10, justo en el límite  | 200       |
+| 10:00:50 | `{count: 10, …}`      | sería la 11ª, se pasa                | **429**   |
+| 10:01:06 | `{count: 10, start: 10:00:05}` | pasaron ≥ 60 s, ventana nueva: `{count: 1, start: 10:01:06}` | 200 |
+
+**Por qué así:** hay limitadores más precisos (ventana deslizante, token bucket) y formas de guardar el contador fuera del proceso (Redis, o Neon, que ya usas). Pero:
+- Ventana fija es lo más fácil de razonar. Su punto débil lo aceptamos por ahora: con 10 peticiones a las 10:00:59 y otras 10 a las 10:01:00 entran 20 en 2 segundos.
+- Consultar la base de datos en cada petición añade latencia. El `Map` basta para un solo proceso, aunque se vacía al reiniciar y no se comparte entre instancias.
+
+**Qué nos da:** `rateLimit({ limit, windowMs })` devuelve un middleware que puedes usar en cualquier ruta. **Done check (paso 4):** 11 `curl` seguidos, y el último devuelve `429`. Un minuto después, vuelve a dar `200`.
+
+**Cómo:**
+
+```
+[request] ──▶ [logger] ──▶ [rateLimit] ──next()──▶ [ruta /api/*]
+                 tú            TÚ                       yo
+                                └── se pasó ──▶ 429 (sin next())
+```
+
+Tú escribes `src/middleware/rate-limit.ts`: una función que recibe `{ limit, windowMs }` y devuelve un middleware con la misma forma que tu `logger`. Dentro de ese middleware, el `Map` y la lógica de la tabla. Yo luego te paso en consola cómo montarlo, el test y las cabeceras.
+
+Si te atascas y me pides la solución, irá a la consola (`Solutions: console`) y tú la copias.
+
+¿Queda claro? ¿Empezamos a escribir código?
+RESULT_FINAL success 8 0.3608484

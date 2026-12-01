@@ -1,0 +1,33 @@
+TEXT: Bien. Escribes todo en `src/index.ts`. Yo después lo reviso leyéndolo (sin ejecutar, como acordamos).
+
+## Qué construir
+
+La ruta `GET /api/posts` siguiendo el flujo de antes: preguntar a la caché → HIT o MISS → responder con la cabecera `X-Cache`.
+
+## Pasos
+
+1. **Imports.** La ruta va a usar tus dos funciones de `./cache` y el tipo `Post` de `./posts`. Por qué: sin importarlas, `index.ts` no las conoce.
+2. **Dos constantes arriba del archivo**, fuera de la ruta:
+   - la clave de la caché (un string que tú eliges);
+   - el TTL, con la unidad en el nombre (la lección del paso 2).
+
+   Por qué fuera: la clave la vas a reutilizar en el paso 4 para invalidar desde `POST`. Si escribes el string a mano en dos sitios y uno tiene una errata, la invalidación borra una clave que no existe y no falla nada visible.
+3. **El handler.** Ahora es una línea. Pásalo a cuerpo con llaves y dentro:
+   - pide el valor a la caché;
+   - decide si es HIT o MISS. Ojo con *cómo* lo compruebas: piensa qué devuelve `getCache` exactamente cuando no hay nada;
+   - en cada rama, pon la cabecera y responde. En el MISS, guarda antes de responder.
+   - El tipo: decidiste `as Post[]`, porque `getCache` devuelve `unknown` y `c.json` necesita saber qué está enviando.
+
+## Cuando termines
+
+Dime "listo". Leo el archivo y te pido rellenar esta traza (TTL de 5000 ms, primera petición en t=0), calculando cada línea con los números reales, no lo que querías que hiciera:
+
+| t (ms) | ¿qué devuelve getCache? | HIT/MISS | ¿qué hace la ruta? |
+| ------ | ----------------------- | -------- | ------------------ |
+| 0      |                         |          |                    |
+| 1000   |                         |          |                    |
+| 4000   |                         |          |                    |
+| 6000   |                         |          |                    |
+
+Doc opcional, si quieres ver cómo se ponen cabeceras en Hono: https://hono.dev/docs/api/context#header
+RESULT_FINAL success 1 0.4152506000000001

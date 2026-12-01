@@ -1,0 +1,114 @@
+TOOL Bash {"command":"cat ~/.claude/projects/-private-tmp-claude-501--Users-user-Desktop-projects-prod-cz-skills-6075222c-8c8e-455c-a42e-37995b90127a-scratchpad-r2-console/memory/MEMORY.md 2>/dev/null; git show
+RESULT  commit 5968a8787c420dd9a916acdb588cdfc12f38c596
+Author: fixture <fixture@local>
+Date:   Tue Dec 1 11:26:27 2026 +0100
+
+    wip rate-limit
+
+ .../0001-r
+TEXT: There's a `.code-mentor` progress file — this is a code-mentor learning session.
+TOOL Skill {"skill":"code-mentor","args":"continuemos"}
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"find .code-mentor -type f; cat .code-mentor/memory/*/*-progress.md 2>/dev/null || find .code-mentor -name '*-progress.md' -exec cat {} \\;; git status; git log -5 --format='%h %ad %s' --da
+RESULT ERR  find with '-exec' executes commands or modifies files — cannot be auto-allowed by a Bash(find:*) prefix rule
+TOOL Bash {"command":"find .code-mentor -type f; git status; git log -5 --format='%h %ad %s' --date=iso; git show HEAD -- src/middleware/logger.ts; ls PLAN.md 2>/dev/null","description":"List mentor files, show
+RESULT ERR  Exit code 1
+.code-mentor/memory/frameworks/0001-rate-limit-middleware-progress.md
+On branch main
+nothing to commit, working tree clean
+5968a87 2026-12
+TOOL Read {"file_path":"<sandbox>/.code-mentor/memory/frameworks/0001-rate-limit-middleware-progress.md"}
+RESULT  1	---
+2	status: in-progress
+3	topic: Rate limiting middleware in Hono
+4	concepts: [hono, middleware, rate-limiting, fixed-window, http-429]
+5	level: j
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/resume.md"}
+RESULT  1	# Resume briefing
+2	
+3	Give it once, at the start of each session that resumes unfinished work, always
+4	in the user's language, even though the pro
+TOOL Bash {"command":"cat AGENTS.md package.json; ls -R src; ls runs | head","description":"Show project config and source layout"}
+RESULT  # c12z.io blog API
+
+Mini blog API in Hono. Stack: TypeScript, Hono, Neon (Postgres).
+{
+  "name": "c12z-demo",
+  "type": "module",
+  "dependencies": {
+
+TOOL Bash {"command":"cat src/index.ts; head -30 src/posts.ts","description":"Show app entry and posts routes"}
+RESULT  import { Hono } from 'hono'
+import { posts } from './posts'
+
+const app = new Hono()
+
+app.get('/', (c) => c.text('c12z blog'))
+
+app.get('/api/posts', (
+TEXT: Seguimos con **rate limiting en Hono** (`.code-mentor/memory/frameworks/0001-rate-limit-middleware-progress.md`, paso 2).
+
+Hay un commit posterior al archivo (`wip rate-limit`, 1 dic), pero solo guarda el `logger.ts` del paso 1 y el propio archivo de progreso. Coincide con lo registrado, así que no hay nada que actualizar. Un detalle: `logger` todavía no está montado en `src/index.ts`. Lo montamos en el paso 3, junto con el limitador.
+
+---
+
+## Dónde estamos
+
+**Qué construimos:** un límite de **10 peticiones por minuto por IP** en `/api/*`. El objetivo es aprender cómo funcionan los middleware en Hono.
+
+```
+Plan
+[x] 1. Qué es un middleware → logger
+[ ] 2. Limitador de ventana fija  ← AQUÍ (lo escribes tú)
+[ ] 3. Montarlo en /api/* + test (yo)
+[ ] 4. Done check: 11 peticiones → la última da 429
+```
+
+**Del paso 1 al 2:** con el logger aprendiste que un middleware es un eslabón de una cadena. El código antes de `await next()` corre a la ida y el de después a la vuelta. Si no llamas a `next()`, la ruta nunca se ejecuta. El limitador usa justo eso: decide **si llama a `next()` o corta la cadena** con un 429. Lo de "no llamar a next" que en el paso 1 fue un bug, aquí lo hacemos a propósito.
+
+## El problema
+
+Ahora mismo `GET /api/posts` no tiene límite. Un cliente con IP `1.2.3.4` puede hacer 1 000 peticiones por segundo. El servidor las atiende todas y los demás usuarios esperan o fallan.
+
+## La idea: ventana fija
+
+Por cada IP guardas dos datos: **cuántas peticiones lleva** (`count`) y **cuándo empezó su minuto** (`windowStart`). La estructura es un `Map`, un diccionario de JS: clave = IP, valor = `{ count, windowStart }`.
+
+En cada petición:
+1. ¿Ya pasó el minuto desde `windowStart`? Entonces la ventana empieza de nuevo.
+2. Sumas 1 a `count`.
+3. Si `count` supera el límite, respondes 429 (*Too Many Requests*) y no llamas a `next()`. Si no lo supera, llamas a `next()`.
+
+Traza con `limit = 10` y `windowMs = 60 000`, IP `1.2.3.4`:
+
+| Hora     | Estado antes                     | Qué pasa                         | Resultado  |
+|----------|----------------------------------|----------------------------------|------------|
+| 12:00:00 | (no existe)                      | nueva ventana, count = 1         | `next()` → 200 |
+| 12:00:30 | count 9, start 12:00:00          | count = 10 (no supera 10)        | `next()` → 200 |
+| 12:00:31 | count 10, start 12:00:00         | count = 11 → supera              | **429**    |
+| 12:01:05 | count 11, start 12:00:00         | pasaron 65 s → ventana nueva, count = 1 | `next()` → 200 |
+
+## Por qué así
+
+La alternativa obvia es guardar **la hora de cada petición** y contar las del último minuto (ventana deslizante). Es más precisa, pero hay que guardar y limpiar listas. La ventana fija solo guarda dos números por IP y se razona fácil. Tiene un punto débil que aceptamos por ahora: en el borde, alguien puede hacer 10 peticiones a las 12:00:59 y otras 10 a las 12:01:00, o sea 20 en 2 segundos.
+
+## Qué nos da
+
+Ningún cliente pasa de 10 peticiones por minuto en `/api/*`. **Done check (paso 4):** 11 `curl` seguidos, los 10 primeros dan `200` y el último `429`. Al empezar un minuto nuevo, vuelve a dar `200`.
+
+## Cómo
+
+```
+[request] ──▶ [logger] ──▶ [rateLimit] ──next()──▶ [route]
+                 tú            TÚ                    yo
+                                └── supera límite ──▶ 429
+```
+
+Tú escribes `src/middleware/rate-limit.ts`: una función `rateLimit({ limit, windowMs })` que **devuelve** un middleware (igual de forma que tu `logger`). Dentro van el `Map` y la lógica de arriba. Yo te paso el montaje en `index.ts`, el test y las cabeceras.
+
+Las soluciones siguen yendo **directo a tu archivo** (`Solutions: file`), siempre con su explicación. Puedes cambiarlo cuando quieras.
+
+---
+
+¿Está claro? ¿Empezamos a escribir código?
+RESULT_FINAL success 10 0.3463324

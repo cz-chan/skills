@@ -1,0 +1,58 @@
+TOOL Skill {"skill":"code-mentor","args":"explícame los embeddings"}
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"ls -la; find .code-mentor -type f 2>/dev/null; git status --short; git log -5 --stat; ls PLAN.md 2>/dev/null","description":"Check progress files, git state, project files"}
+RESULT ERR  Exit code 1
+total 32
+drwxr-xr-x@ 11 user  wheel  352 Dec  1 11:24 .
+drwxr-xr-x@ 20 user  wheel  640 Dec  1 11:22 ..
+drwxr-xr-x@  3 user  wheel   96 De
+TOOL Read {"file_path":"<sandbox>/.code-mentor/memory/ai/0001-embeddings-basics-2026-10-12.md"}
+RESULT  1	---
+2	status: done
+3	topic: Qué son los embeddings
+4	concepts: [embeddings, vectors, semantic-similarity]
+5	level: trainee
+6	mode: explain
+7	updated
+TOOL Read {"file_path":"<sandbox>/src/posts.ts"}
+RESULT  1	export type Post = {
+2	  id: number
+3	  title: string
+4	  body: string
+5	  authorId: number
+6	  createdAt: string
+7	}
+8	
+9	export const posts: Post[
+TOOL Read {"file_path":"<sandbox>/AGENTS.md"}
+RESULT  1	# c12z.io blog API
+2	
+3	Mini blog API in Hono. Stack: TypeScript, Hono, Neon (Postgres).
+4	
+TEXT: Ya vimos lo básico el 12-10 (`.code-mentor/memory/ai/0001-embeddings-basics-2026-10-12.md`).
+
+**Lo que quedó:**
+- Embedding = texto → lista de números (vector).
+- Representa el **significado**, no las palabras: "el perro muerde al hombre" ≠ "el hombre muerde al perro".
+- Practicaste con vectores de 3 dimensiones de juguete y acertaste el test final.
+
+Seguimos desde ahí. Tres preguntas:
+
+**1. ¿Qué quieres entender ahora?**
+- a) Cómo se mide "parecido" entre vectores (similitud coseno, con números reales)
+- b) De dónde salen los números: cómo un modelo genera el embedding
+- c) Para qué se usan: búsqueda semántica sobre tus `posts` (`src/posts.ts`), RAG, etc.
+- d) Otra cosa (dime cuál)
+
+**2. Nivel (para confirmar):** ¿qué devuelve comparar dos embeddings?
+- a) `true`/`false`: si son iguales o no
+- b) Un número: cuánto se parecen
+- c) Un texto nuevo que mezcla los dos
+- d) No lo sé
+
+**3. Si te atascas y pides la solución, ¿dónde la pongo?**
+- a) En la consola, y tú la copias en tu código (recomendado: copiarla te obliga a leerla, así que aprendes más)
+- b) Directamente en tu código
+
+En los dos casos te explico por qué es así.
+RESULT_FINAL success 7 0.2758654

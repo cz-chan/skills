@@ -1,0 +1,73 @@
+TOOL Skill {"skill":"code-mentor","args":"quiero hacer un ranking de los posts más comentados con SQL para aprender JOINs y GROUP BY. soy principiante: yo escribo las queries y tú el resto. explícamelo con detal
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"git status && git log -5 --oneline && ls -la && ls -R .code-mentor 2>/dev/null; find . -path ./.git -prune -o -type f -print | grep -v '.claude/skills' | head -50; ls PLAN.md 2>/dev/null",
+RESULT ERR  Exit code 1
+On branch main
+nothing to commit, working tree clean
+b470f48 fixture: initial state
+total 32
+drwxr-xr-x@ 10 user  wheel  320 Dec  1 11:34 
+TOOL Bash {"command":"cat .gitignore AGENTS.md package.json src/posts.ts src/index.ts; which sqlite3 psql bun node; ls .claude/skills/code-mentor/references","description":"Read project files and check tools"}
+RESULT  runs/
+# c12z.io blog API
+
+Mini blog API in Hono. Stack: TypeScript, Hono, Neon (Postgres).
+{
+  "name": "c12z-demo",
+  "type": "module",
+  "dependencie
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/project-setup.md"}
+RESULT  1	# Project setup (once per project)
+2	
+3	Ask both questions in the same message as the agreement (mode A), or the first
+4	time you create `.code-ment
+TEXT: Antes de empezar, unas preguntas rápidas. Ya sé esto: tú escribes las queries, yo hago el resto, quieres explicaciones con detalle y ejemplos, y el resultado es el top 5 de posts con más comentarios.
+
+Lo que he visto en el repo: los posts están en un array de TypeScript (`src/posts.ts`, 4 posts) y no hay comentarios ni base de datos. Tienes `sqlite3` instalado, pero no `psql`.
+
+**1. ¿Dónde corremos el SQL?**
+- a) SQLite local (recomendado). Ya está instalado, no hay que configurar nada y los JOIN y GROUP BY se escriben igual que en Postgres.
+- b) Neon (Postgres real, el de tu stack). Necesitas una cuenta y la connection string.
+- c) Primero SQLite y después lo pasamos a Neon.
+
+**2. ¿Quién crea las tablas (`posts`, `comments`) y mete los datos de prueba?**
+- a) Yo te doy el SQL y tú lo pegas. Así te centras en JOIN y GROUP BY.
+- b) Tú escribes el `CREATE TABLE` con mi guía (aprendes claves foráneas).
+
+**3. ¿Termina en la consola o en la API?**
+- a) Solo SQL en la consola.
+- b) Además, una ruta `GET /api/posts/top` en Hono. Yo te doy el código de la ruta y tu query va dentro.
+
+**4. Tu nivel de SQL:**
+- a) Nunca he escrito SQL.
+- b) Sé hacer `SELECT ... FROM ... WHERE`.
+- c) Sé un poco de JOIN, pero GROUP BY no.
+- d) Uso los dos, pero sin soltura.
+
+**5. Si te atascas y me pides la solución, ¿dónde la pongo?**
+- a) En la consola y tú la copias a tu archivo (recomendado). Copiarla te obliga a leerla y así aprendes más.
+- b) Directamente en tu archivo.
+
+En los dos casos te explico por qué es así.
+
+**6. Progreso:** guardaría tu avance en `.code-mentor/memory/sql/0001-ranking-comentarios-progress.md` para seguir otro día. ¿Lo creo? ¿Y añado `.code-mentor/` al `.gitignore`?
+
+**7.** ¿Añado una línea a `AGENTS.md` para que use este modo profesor automáticamente en este repo?
+
+Este es el borrador del acuerdo. Lo ajusto con tus respuestas:
+
+```
+Objetivo: top 5 de posts más comentados, para aprender JOIN y GROUP BY.
+Tú: las queries (JOIN, GROUP BY, ORDER BY, LIMIT).
+Yo (código en la consola, tú lo pegas): tablas, datos de prueba, ruta Hono si la quieres.
+Hecho: la query devuelve 5 filas (título, nº de comentarios), de más a menos.
+Explicaciones: con detalle y con ejemplos.
+
+[posts] ──┐
+          ├─JOIN─▶ GROUP BY post ─▶ COUNT ─▶ ORDER BY desc ─▶ LIMIT 5
+[comments]┘
+  yo        TÚ        TÚ             TÚ        TÚ               TÚ
+```
+
+Puedes responder en corto, por ejemplo: `1a 2a 3a 4b 5a 6 sí 7 no`.
+RESULT_FINAL success 6 0.3166084

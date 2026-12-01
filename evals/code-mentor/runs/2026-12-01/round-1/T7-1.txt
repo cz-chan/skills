@@ -1,0 +1,59 @@
+TOOL Skill {"skill":"code-mentor","args":"quiero cachear GET /api/posts para aprender cómo funciona una caché con TTL"}
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"cd <sandbox>; ls -la; ls -R .code-mentor 2>/dev/null; git status; git log -5 --oneline; ls PLAN.md 2>/dev/null; git ls-files | grep -v '^.claude/' | head -50","description":"Inspect repo, 
+RESULT  total 32
+drwxr-xr-x@ 10 user  wheel  320 Dec  1 11:22 .
+drwxr-xr-x@ 19 user  wheel  608 Dec  1 11:22 ..
+drwxr-xr-x@  3 user  wheel   96 Dec  1 11:22 .
+TOOL Bash {"command":"cd <sandbox>; cat .gitignore AGENTS.md package.json src/index.ts src/posts.ts; ls node_modules 2>/dev/null | head; ls *.lock* bun.lockb 2>/dev/null; cat .claude/skills/code-mentor/referenc
+RESULT  runs/
+# c12z.io blog API
+
+Mini blog API in Hono. Stack: TypeScript, Hono, Neon (Postgres).
+{
+  "name": "c12z-demo",
+  "type": "module",
+  "dependencie
+TEXT: No hay progreso previo en `.code-mentor/`. Repo: Hono + TS, `GET /api/posts` devuelve un array en memoria (`src/index.ts:8`). Ojo: no hay `node_modules` ni lockfile ni script de arranque → luego te preguntaré con qué runtime ejecutarlo.
+
+Antes de empezar, unas preguntas (responde p. ej. `1b 2a 3c…`):
+
+**1. ¿Qué quieres aprender sobre todo?**
+a) La caché en sí: guardar, caducar por TTL, hit/miss (lo recomiendo)
+b) Lo anterior + invalidación (borrar caché cuando cambian los posts)
+c) Caché HTTP (`Cache-Control`, ETag) más que caché en servidor
+d) Otra cosa: dime
+
+**2. Tu nivel en TypeScript:**
+a) Lo empiezo ahora
+b) Escribo funciones y tipos básicos
+c) Cómodo con genéricos, `Map`, closures
+d) Avanzado
+
+**3. ¿Has hecho alguna caché antes?**
+a) Nunca
+b) Sé qué es, no la he programado
+c) He usado Redis/similar sin pensar cómo va por dentro
+d) Sí, varias
+
+**4. ¿Quién hace cada parte?** (tú / tú con guía / yo te doy el código)
+- A. Estructura de la caché (dónde y cómo se guarda valor + caducidad)
+- B. Lógica de TTL: ¿sigue válido o caducó?
+- C. Conectarla a la ruta `GET /api/posts`
+- D. Test/demo que muestra hit, miss y caducidad (TTL corto, reloj controlado)
+- E. Arrancar el proyecto (runtime, script)
+
+Propuesta: A, B, C tú; D y E yo.
+
+**5. Si te atascas y pides la solución, ¿dónde la pongo?**
+a) En la consola y tú la copias (recomendado: esa fricción te obliga a leerla)
+b) Directamente en tu código
+En ambos casos explico por qué es así.
+
+**6. Progreso:** ¿creo `.code-mentor/memory/backend/0001-ttl-cache-progress.md` para guardar tu avance entre sesiones (no en `.claude/`: ahí las escrituras se bloquean)? ¿Y añado `.code-mentor/` a `.gitignore`?
+
+**7. ¿Añado esta línea a `AGENTS.md`** para que use este modo profesor aquí automáticamente?
+> Este repo es para aprender. Para peticiones de construir o cambiar código, usa la skill code-mentor. No edites código salvo que te pida explícitamente escribirlo, o que haya elegido que las soluciones se escriban en mis archivos.
+
+Con tus respuestas te paso el acuerdo y el diagrama del flujo.
+RESULT_FINAL success 5 0.27249619999999997

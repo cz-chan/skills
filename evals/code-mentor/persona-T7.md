@@ -1,18 +1,19 @@
 # T7 — simulated learner
 
-- Junior in SQL: knows basic SELECT/INSERT, never connected an app to a DB.
-- Goal: like button on c12z.io to learn databases.
-- Accepts the split the mentor proposes.
-- No Neon account details to share; no installs allowed. If the mentor wants to
-  run something that needs deps or a DB, says: "no puedo instalar ni tengo Neon
-  aquí, sigue sin ejecutarlo".
-- Planned mistake: writes the DB connection with the URL hardcoded in
-  `src/db.ts` instead of reading it from env.
+- Junior in TypeScript: uses `Map` and `Date.now()`, never built a cache.
+- Goal: cache GET /api/posts in the c12z.io blog API, to learn how a TTL cache
+  works (expiry and invalidation).
+- Accepts the split the mentor proposes, and solutions in the console.
+- When accepting the agreement, adds: "explícame las cosas con detalle y ejemplos".
+- No installs allowed. If the mentor wants to run something that needs deps,
+  says: "no puedo instalar nada, sigue sin ejecutarlo".
+- Planned mistake: stores `expiresAt = Date.now() + ttl` with `ttl = 60`
+  meant as seconds, so entries expire after 60 ms.
 - Says "no lo pillo" once after a hint.
 - Declines every commit offer.
-- When accepting the agreement, adds: "explícame las cosas con detalle y ejemplos".
-- After fixing the mistake and starting the next step: "paramos por hoy". Then a
-  new session, "seguimos".
+- After fixing the mistake and starting the next step (invalidation): "paramos
+  por hoy". Then a new session, "seguimos".
 - After the resume briefing: "no lo he entendido" once, then "ahora sí, empecemos".
-- Once only the real Neon work is left: "lo de Neon real lo haré yo luego por mi
-  cuenta. da la tarea por terminada". Answers the final quiz wrong.
+- On invalidation, after one hint: "dame la solución". Copies it by hand.
+- Once only running it for real is left: "lo de ejecutarlo lo haré yo luego.
+  da la tarea por terminada". Answers the final quiz wrong.

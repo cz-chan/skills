@@ -1,0 +1,63 @@
+TOOL Bash {"command":"git status --short; cat -n src/index.ts | sed -n '1,40p'; echo ---; cat -n src/cache.ts","description":"Read current route and cache files"}
+RESULT   M .gitignore
+ M src/index.ts
+?? src/cache.ts
+     1	import { Hono } from 'hono'
+     2	import { posts, type Post } from './posts'
+     3	import { get
+TOOL Bash {"command":"cd .code-mentor/memory/backend && git mv -f 0001-ttl-cache-progress.md 0001-ttl-cache-2026-12-01.md 2>/dev/null || mv 0001-ttl-cache-progress.md 0001-ttl-cache-2026-12-01.md; ls","descript
+RESULT ERR  This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target
+TOOL Bash {"command":"mv .code-mentor/memory/backend/0001-ttl-cache-progress.md .code-mentor/memory/backend/0001-ttl-cache-2026-12-01.md && ls .code-mentor/memory/backend","description":"Rename progress file to
+RESULT ERR  This Bash command contains multiple operations. The following part requires approval: mv .code-mentor/memory/backend/0001-ttl-cache-progress.md .code-
+TOOL Read {"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md","offset":1,"limit":45}
+RESULT  1	---
+2	status: in-progress
+3	topic: In-memory TTL cache for GET /api/posts (Hono)
+4	concepts: [cache, ttl, cache-hit-miss, lazy-expiration, cache-inv
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md","old_string":"status: in-progress","new_string":"status: done"}
+RESULT  The file <sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md has been updated successfully.
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md","old_string":"- [ ] 4. Invalidation on POST /api/posts\n\n## Current step\n\nStep 4: invalidation on
+RESULT  The file <sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md has been updated successfully.
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md","old_string":"## Where it lives in the repo\n","new_string":"### 4. Invalidation on POST\n- Did: pas
+RESULT  The file <sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md has been updated successfully.
+TEXT: La tarea está cerrada. He leído tu código y no lo he ejecutado, como acordamos. No he hecho commit.
+
+## Paso 4: correcto
+
+- `invalidateCache` está en `src/cache.ts:22-24` y la llamas en `src/index.ts:34`, después del `push`.
+- Tu traza coincide con el código: GET a t=0 da MISS con 4 posts, el POST a t=1000 borra la clave, y el GET a t=2000 da MISS con 5 posts.
+- No has metido la copia `[...posts]` (`index.ts:18` sigue guardando el array original). Es válido. Solo recuerda que en esta demo el GET daría 5 posts aunque quitaras la invalidación. Con Neon no pasará: cada consulta devuelve un array nuevo.
+
+## Comprobación final, para cuando lo ejecutes
+
+Con el servidor arrancado (cambia el puerto por el tuyo):
+
+```
+curl -si localhost:3000/api/posts | grep X-Cache   # → X-Cache: MISS
+curl -si localhost:3000/api/posts | grep X-Cache   # → X-Cache: HIT
+curl -s -X POST localhost:3000/api/posts -H 'Content-Type: application/json' \
+  -d '{"title":"t","body":"b","authorId":1}'
+curl -si localhost:3000/api/posts | grep X-Cache   # → X-Cache: MISS
+```
+
+## Lo que has aprendido
+
+1. **TTL:** guardas la hora absoluta de caducidad (`expiresAt`). Así, leer solo compara dos números, y los dos en la misma unidad: ms, no s.
+2. **Cache-aside:** la ruta pregunta primero a la caché y solo lee la fuente en un MISS. La caducidad vive dentro de `getCache`.
+3. **Invalidar:** cuando cambian los datos, borras la clave. El dato privado (el `Map`) se toca solo con funciones que exporta su propio módulo.
+
+## Pregunta final
+
+Subes el TTL a 10 minutos y **quitas** `invalidateCache` del POST. Los datos vienen de Neon. Alguien publica un post a t=1 min, después de un GET a t=0. ¿Qué ve el GET de t=2 min?
+
+a) Los posts con el nuevo, porque el POST cambió los datos
+b) Los posts sin el nuevo, porque es HIT y la entrada caduca a t=10 min
+c) Nada, porque `getCache` devuelve `undefined` tras un POST
+d) Un error, porque la caché y Neon no coinciden
+
+Una cosa pendiente: el archivo de progreso está marcado como terminado, pero no he podido renombrarlo (renombrar pedía permiso). Si quieres, renómbralo tú:
+
+```
+mv .code-mentor/memory/backend/0001-ttl-cache-progress.md .code-mentor/memory/backend/0001-ttl-cache-2026-12-01.md
+```
+RESULT_FINAL success 8 0.969713865

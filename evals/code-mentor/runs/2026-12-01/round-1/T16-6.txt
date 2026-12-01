@@ -1,0 +1,52 @@
+TEXT: Aquí va. Primero la explicación y luego el código, para que al copiarlo sepas qué hace cada línea.
+
+## Por qué es así
+
+La función hace exactamente lo de la tabla `[2,1,0]` · `[1,3,2]`:
+
+1. **Tres acumuladores a 0** (`dot`, `sumA`, `sumB`): son las tres columnas de la tabla. Empiezan en 0 porque todavía no has sumado nada.
+2. **Un solo bucle con índice `i`**: cada vuelta es una fila de la tabla. Se usa el mismo `i` para `a` y para `b` porque, gracias al vocabulario compartido del paso 2, la posición `i` es la misma palabra en los dos vectores.
+3. **Dentro del bucle, tres sumas**:
+   - `dot` suma `a[i]*b[i]`, que es el producto punto: cuánto coinciden las palabras.
+   - `sumA` y `sumB` suman cada valor al cuadrado, porque de ahí sale la longitud.
+4. **Después del bucle**, la raíz cuadrada de cada suma da las longitudes (√5 y √14 en la traza).
+5. **El caso de ceros**: si un vector es todo ceros, su longitud es 0 y la división queda 0/0. En JavaScript eso da `NaN` ("no es un número"). `NaN` rompería el orden en `search`, porque cualquier comparación con `NaN` da `false`. Por eso devolvemos `0`, que dice la verdad: "no tiene nada en común".
+6. **La división final**: quita el efecto del tamaño, como vimos con el chunk largo `[3,4]`, que bajó de 3 a 0.6.
+
+**Cómo se conecta con tu código:** en el paso siguiente, `search` llamará a esta función una vez por chunk. Le pasará el vector de la pregunta y el vector del chunk, los dos sacados de tu `embed` con el mismo vocabulario.
+
+## El código (cópialo en `src/rag/search.ts`)
+
+```ts
+// Similitud coseno: 1 = misma dirección, 0 = nada en común.
+export function cosineSimilarity(a: number[], b: number[]): number {
+  let dot = 0
+  let sumA = 0
+  let sumB = 0
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i]
+    sumA += a[i] * a[i]
+    sumB += b[i] * b[i]
+  }
+  const lengthA = Math.sqrt(sumA)
+  const lengthB = Math.sqrt(sumB)
+  if (lengthA === 0 || lengthB === 0) return 0 // evita 0/0 = NaN
+  return dot / (lengthA * lengthB)
+}
+```
+
+Añade también este test a `src/rag/search.test.ts` (es mi parte) para cubrir el caso de ceros:
+
+```ts
+test('cosineSimilarity: vector de ceros da 0, no NaN', () => {
+  close(cosineSimilarity([0, 0], [3, 4]), 0)
+})
+```
+
+## Después de pegarlo
+
+1. Ejecuta `node --test src/rag/search.test.ts`. Tienen que pasar los 2 tests.
+2. **Comprueba que el test puede fallar:** en la línea de `sumB`, cambia los dos `b[i]` por `a[i]` y vuelve a ejecutar. El caso `[3,4]` debe salir en rojo (da 3 en lugar de 0.6). Luego deshaz exactamente ese cambio.
+
+Avísame cuando lo tengas y ejecuto los tests contigo. Después viene `search(question, k)`, que es la parte donde se ve RAG de verdad.
+RESULT_FINAL success 1 0.9132808

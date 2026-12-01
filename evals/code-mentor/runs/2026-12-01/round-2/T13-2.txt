@@ -1,0 +1,164 @@
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/memory.md"}
+RESULT  1	# Memory files
+2	
+3	Read this before creating or updating any file in `.code-mentor/memory/`.
+4	Full examples (a progress file halfway and a finishe
+TOOL Read {"file_path":"<sandbox>/.gitignore"}
+RESULT  1	runs/
+2	
+TOOL Bash {"command":"mkdir -p /tmp/cm-sqltest && cd /tmp/cm-sqltest && rm -f t.db && cat > seed.sql <<'EOF'\nDROP TABLE IF EXISTS comments;\nDROP TABLE IF EXISTS posts;\n\nCREATE TABLE posts (\n  id         IN
+RESULT ERR  Parser skipped input between top-level statements
+TOOL Bash {"command":"cd /tmp/cm-sqltest && rm -f t.db; sqlite3 t.db < seed.sql; echo \"exit=$?\"; sqlite3 t.db \"SELECT COUNT(*) FROM comments;\"; sqlite3 --version","description":"Rerun seed to isolate error"
+RESULT ERR  This Bash command contains multiple operations. The following parts require approval: cd /tmp/cm-sqltest, rm -f t.db, sqlite3 t.db, echo "exit=$?", sq
+TOOL Bash {"command":"sqlite3 --version","description":"Check sqlite version"}
+RESULT ERR  This command requires approval
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.gitignore","old_string":"runs/\n","new_string":"runs/\n.code-mentor/\n"}
+RESULT  The file <sandbox>/.gitignore has been updated successfully. (file state is current in your context — no need to Read it back)
+TOOL Write {"file_path":"<sandbox>/.code-mentor/memory/databases/0001-top-commented-posts-progress.md","content":"---\nstatus: in-progress\ntopic: Top 5 most commented posts in SQL\nconcepts: [sql, join, inner-j
+RESULT  File created successfully at: <sandbox>/.code-mentor/memory/databases/0001-top-commented-posts-progress.md (file state is current in your context — no
+TEXT: Ya está hecho:
+- He añadido `.code-mentor/` al `.gitignore`.
+- He creado tu archivo de progreso: `.code-mentor/memory/databases/0001-top-commented-posts-progress.md`.
+
+Lo que he decidido para no frenarte (cámbialo si quieres):
+- **Schema y datos de prueba los pongo yo.** Dijiste "tú el resto". Si prefieres escribir tú el `CREATE TABLE`, dímelo.
+- **Alcance: solo SQL**, sin ruta en Hono.
+- **AGENTS.md:** no he tocado nada, porque no contestaste esa pregunta.
+
+Confírmame tu nivel con una letra:
+- a) nunca he escrito SQL
+- b) sé hacer `SELECT ... WHERE` en una tabla
+
+---
+
+## Paso 1: crear la base de datos (mi parte)
+
+Crea `db/seed.sql` con este contenido:
+
+```sql
+-- Borra las tablas si existen, así puedes recargar los datos cuando quieras
+DROP TABLE IF EXISTS comments;
+DROP TABLE IF EXISTS posts;
+
+CREATE TABLE posts (
+  id         INTEGER PRIMARY KEY,   -- identificador único de cada post
+  title      TEXT NOT NULL,
+  author_id  INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE comments (
+  id      INTEGER PRIMARY KEY,
+  post_id INTEGER NOT NULL REFERENCES posts(id),  -- ← CONEXIÓN: el post al que pertenece
+  author  TEXT NOT NULL,
+  body    TEXT NOT NULL
+);
+
+INSERT INTO posts (id, title, author_id, created_at) VALUES
+  (1, 'Por qué uso Hono',        1, '2026-09-01T10:00:00Z'),
+  (2, 'Postgres en Neon',        2, '2026-09-15T09:30:00Z'),
+  (3, 'Cachear sin miedo',       1, '2026-10-02T18:00:00Z'),
+  (4, 'Embeddings para humanos', 3, '2026-10-20T12:15:00Z'),
+  (5, 'Tests que no mienten',    2, '2026-11-03T08:00:00Z'),
+  (6, 'Colas con Postgres',      3, '2026-11-10T16:45:00Z'),
+  (7, 'Mi setup de terminal',    1, '2026-11-20T21:00:00Z');
+
+INSERT INTO comments (id, post_id, author, body) VALUES
+  (1,  1, 'ana',   'Hono me encanta'),
+  (2,  1, 'luis',  '¿Y en Bun va igual?'),
+  (3,  1, 'marta', 'Gracias por el post'),
+  (4,  2, 'ana',   'Las ramas son geniales'),
+  (5,  2, 'pablo', '¿Cuánto cuesta?'),
+  (6,  2, 'luis',  'Lo uso en producción'),
+  (7,  2, 'marta', 'Muy claro'),
+  (8,  2, 'sara',  '¿Y las migraciones?'),
+  (9,  3, 'pablo', 'Invalidar es lo peor'),
+  (10, 4, 'sara',  'Por fin lo entiendo'),
+  (11, 4, 'ana',   '¿Qué modelo usas?'),
+  (12, 4, 'luis',  'Buen ejemplo'),
+  (13, 4, 'marta', 'Más posts así'),
+  (14, 5, 'pablo', 'Totalmente de acuerdo'),
+  (15, 5, 'sara',  '¿Y los mocks?'),
+  (16, 7, 'ana',   '¿Qué tema de colores usas?'),
+  (17, 7, 'luis',  'Copiado'),
+  (18, 7, 'marta', '¿tmux o zellij?'),
+  (19, 7, 'pablo', 'Pásame tus dotfiles'),
+  (20, 7, 'sara',  'Muy útil'),
+  (21, 7, 'ana',   'Gracias');
+```
+
+Luego carga los datos y compruébalos:
+
+```sh
+sqlite3 db/blog.db < db/seed.sql
+sqlite3 db/blog.db "SELECT COUNT(*) FROM comments;"
+```
+
+Debería salir `21`. **No lo he podido probar:** aquí `sqlite3` necesitaba un permiso que no tenía. Si sale un error, pégamelo.
+
+Por qué está montado así:
+- **Dos tablas.** Un post tiene muchos comentarios. Si metieras los comentarios dentro de `posts`, tendrías que repetir el título del post en cada comentario.
+- **`post_id` es una foreign key** (clave foránea): una columna que guarda el `id` de una fila de otra tabla. Es el "hilo" que une un comentario con su post, y es justo lo que usa un JOIN.
+- **Los datos están pensados para el ejercicio.** Hay 7 posts con distinto número de comentarios, para que el top 5 deje fuera a dos. El post 6 tiene 0 comentarios a propósito; sirve más adelante.
+- `db/blog.db` es un archivo generado, que puedes recrear con el seed. Te recomiendo añadirlo al `.gitignore`.
+
+---
+
+## Paso 2: qué es un JOIN
+
+**La idea.** `comments` sabe el `post_id`, pero no el título. `posts` sabe el título, pero no sus comentarios. Un **JOIN** junta filas de dos tablas en una sola fila cuando cumplen una condición que tú escribes. Esa condición dice qué fila de A va con qué fila de B.
+
+**Traza con datos reales.** Tomamos solo 3 posts y 3 comentarios:
+
+```
+posts                          comments
+id | title                     id | post_id | author
+---+-------------------        ---+---------+-------
+1  | Por qué uso Hono          1  | 1       | ana
+3  | Cachear sin miedo         2  | 1       | luis
+6  | Colas con Postgres        9  | 3       | pablo
+```
+
+El JOIN recorre cada comentario y busca el post que le corresponde:
+
+1. Comentario 1 (ana, post_id 1) → encaja con el post 1 → sale la fila `ana | Por qué uso Hono`
+2. Comentario 2 (luis, post_id 1) → encaja otra vez con el post 1 → sale `luis | Por qué uso Hono`
+3. Comentario 9 (pablo, post_id 3) → encaja con el post 3 → sale `pablo | Cachear sin miedo`
+4. Post 6: ningún comentario encaja con él → **no sale**
+
+Resultado:
+
+```
+author | title
+-------+-------------------
+ana    | Por qué uso Hono
+luis   | Por qué uso Hono     ← el post se repite: una fila por comentario
+pablo  | Cachear sin miedo
+```
+
+Fíjate en dos cosas, porque las usarás en los siguientes pasos:
+- Un post sale **tantas veces como comentarios tiene**. Contar esas repeticiones es el GROUP BY del paso 3.
+- Este JOIN (se llama `INNER JOIN`, o solo `JOIN`) descarta las filas sin pareja.
+
+**Forma general** (vale para cualquier pareja de tablas):
+
+```sql
+SELECT tabla_a.columna, tabla_b.columna
+FROM tabla_a
+JOIN tabla_b ON <condición: cuándo una fila de A va con una de B>;
+```
+
+Escribes `tabla.columna` porque las dos tablas tienen una columna `id`. Sin el nombre de la tabla delante, SQL no sabe a cuál te refieres.
+
+## Tu tarea
+
+1. Crea `db/ranking.sql`.
+2. Escribe una query que muestre, para **cada comentario**, su `id`, su `author` y el `title` de su post.
+3. Para la condición del `ON`, pregúntate qué columna de `comments` y qué columna de `posts` guardan el mismo dato.
+4. Ejecútala:
+   ```sh
+   sqlite3 -header -column db/blog.db < db/ranking.sql
+   ```
+
+**Prueba de que está bien:** salen **21 filas** y "Colas con Postgres" no aparece. Cuando funcione, dime por qué crees que no aparece.
+RESULT_FINAL success 8 0.6682874

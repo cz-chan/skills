@@ -1,0 +1,156 @@
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/memory.md"}
+RESULT  1	# Memory files
+2	
+3	Read this before creating or updating any file in `.code-mentor/memory/`.
+4	Full examples (a progress file halfway and a finishe
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/memory-example.md"}
+RESULT  1	# Memory file examples
+2	
+3	Examples of how to write files in `.code-mentor/memory/` (rules in `memory.md`).
+4	This file is a reference only — never
+TOOL Bash {"command":"mkdir -p /tmp/cm-sqltest && cd /tmp/cm-sqltest && rm -f t.db && cat > schema.sql <<'EOF'\nPRAGMA foreign_keys = ON;\n\nCREATE TABLE posts (\n  id         INTEGER PRIMARY KEY,\n  title     
+RESULT ERR  Parser skipped input between top-level statements
+TOOL Bash {"command":"cd /tmp/cm-sqltest && ls -la && sqlite3 --version; rm -f t.db; sqlite3 t.db < schema.sql; echo \"exit=$?\"; sqlite3 t.db \"select count(*) from posts; select count(*) from comments;\"","de
+RESULT ERR  This Bash command contains multiple operations. The following parts require approval: cd /tmp/cm-sqltest, sqlite3 --version, rm -f t.db, sqlite3 t.db,
+TOOL Bash {"command":"sqlite3 /tmp/cm-sqltest/t.db \".read /tmp/cm-sqltest/schema.sql\"","description":"Load test schema into temp SQLite DB"}
+RESULT ERR  This command requires approval
+TOOL Read {"file_path":"<sandbox>/.gitignore"}
+RESULT  1	runs/
+2	
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.gitignore","old_string":"runs/\n","new_string":"runs/\n.code-mentor/\n"}
+RESULT  The file <sandbox>/.gitignore has been updated successfully. (file state is current in your context — no need to Read it back)
+TOOL Write {"file_path":"<sandbox>/.code-mentor/memory/databases/0001-top-commented-posts-progress.md","content":"---\nstatus: in-progress\ntopic: Top 5 most commented posts in SQL\nconcepts: [sql, select, join,
+RESULT  File created successfully at: <sandbox>/.code-mentor/memory/databases/0001-top-commented-posts-progress.md (file state is current in your context — no
+TEXT: Ya está: `.code-mentor/` está en el `.gitignore` y he creado tu archivo de progreso en `.code-mentor/memory/databases/0001-top-commented-posts-progress.md`.
+
+Las preguntas que no contestaste las he resuelto así (si quieres otra cosa, dímelo y lo cambio):
+- SQLite en tu máquina.
+- Solo SQL en la consola, sin ruta en Hono.
+- Nivel: principiante desde cero.
+- No toco `AGENTS.md`.
+- Soluciones: en la consola, como elegiste.
+
+## Paso 1: crear la base de datos y ver qué hay dentro
+
+### La idea: dos tablas unidas por un número
+
+Una **tabla** es como una hoja de cálculo. Cada **fila** es un registro y cada **columna** es un dato de ese registro.
+
+- `posts`: una fila por post.
+- `comments`: una fila por comentario. Su columna `post_id` dice a qué post pertenece.
+
+```
+posts                                comments
+┌────┬───────────────────┐          ┌────┬─────────┬────────┐
+│ id │ title             │          │ id │ post_id │ author │
+├────┼───────────────────┤          ├────┼─────────┼────────┤
+│ 1  │ Por qué uso Hono  │◀─────────│ 1  │ 1       │ ana    │
+│ 2  │ Postgres en Neon  │◀──┐  ┌───│ 2  │ 1       │ luis   │
+│ 3  │ Cachear sin miedo │   │  └──▶(apunta al 1)    │        │
+└────┴───────────────────┘   └──────│ 5  │ 2       │ ana    │
+                                    └────┴─────────┴────────┘
+```
+
+Dos conceptos clave:
+- **Clave primaria (`PRIMARY KEY`)**: la columna `id`. Identifica cada fila y no se repite nunca.
+- **Clave foránea (`REFERENCES posts(id)`)**: la columna `comments.post_id`. Guarda el `id` de un post de la otra tabla. Así se conectan las dos tablas, y es justo lo que usará tu JOIN en el paso 2.
+
+¿Por qué el número de comentarios no se guarda como una columna en `posts`? Porque cada comentario es su propia fila, y contarlos es trabajo de SQL. Eso es lo que harás con GROUP BY en el paso 3.
+
+### Mi parte: el esquema y los datos (cópialo tú)
+
+1. Crea la carpeta `db/` y dentro un archivo `db/schema.sql` con esto:
+
+```sql
+PRAGMA foreign_keys = ON;  -- SQLite no comprueba las claves foráneas si no se lo pides
+
+CREATE TABLE posts (
+  id         INTEGER PRIMARY KEY,
+  title      TEXT NOT NULL,
+  author_id  INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE comments (
+  id         INTEGER PRIMARY KEY,
+  post_id    INTEGER NOT NULL REFERENCES posts(id),  -- ← esta columna une las dos tablas
+  author     TEXT NOT NULL,
+  body       TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+INSERT INTO posts (id, title, author_id, created_at) VALUES
+  (1, 'Por qué uso Hono',         1, '2026-09-01T10:00:00Z'),
+  (2, 'Postgres en Neon',         2, '2026-09-15T09:30:00Z'),
+  (3, 'Cachear sin miedo',        1, '2026-10-02T18:00:00Z'),
+  (4, 'Embeddings para humanos',  3, '2026-10-20T12:15:00Z'),
+  (5, 'Tests que sí ayudan',      2, '2026-10-28T08:00:00Z'),
+  (6, 'Mi setup de terminal',     3, '2026-11-05T19:45:00Z'),
+  (7, 'Colas sin dolor',          1, '2026-11-18T11:20:00Z');
+
+INSERT INTO comments (post_id, author, body, created_at) VALUES
+  (1, 'ana',   'Lo uso en Workers, va genial',        '2026-09-02T08:00:00Z'),
+  (1, 'luis',  '¿Y el middleware de CORS?',           '2026-09-02T09:10:00Z'),
+  (1, 'marta', 'Más ligero que Express',              '2026-09-03T12:00:00Z'),
+  (1, 'pablo', 'Gracias por el ejemplo',              '2026-09-05T17:30:00Z'),
+  (2, 'ana',   'Las ramas me salvaron una migración', '2026-09-16T10:00:00Z'),
+  (2, 'sergio','¿Cuánto tarda el cold start?',        '2026-09-17T11:00:00Z'),
+  (3, 'luis',  'La invalidación es lo peor',          '2026-10-03T09:00:00Z'),
+  (3, 'marta', '¿Usas ETag?',                         '2026-10-03T10:30:00Z'),
+  (3, 'pablo', 'Buen resumen',                        '2026-10-04T16:00:00Z'),
+  (3, 'ana',   'Cache-Control me sigue liando',       '2026-10-05T08:45:00Z'),
+  (3, 'sergio','¿Y stale-while-revalidate?',          '2026-10-06T13:20:00Z'),
+  (3, 'lucia', 'Lo comparto en el equipo',            '2026-10-08T18:00:00Z'),
+  (4, 'marta', 'Por fin lo entiendo',                 '2026-10-21T09:00:00Z'),
+  (5, 'luis',  'Un test por paso, me lo apunto',      '2026-10-29T10:00:00Z'),
+  (5, 'ana',   '¿Mocks sí o no?',                     '2026-10-29T12:00:00Z'),
+  (5, 'pablo', 'Muy práctico',                        '2026-10-30T15:00:00Z'),
+  (7, 'sergio','¿Usas Redis o Postgres para colas?',  '2026-11-18T14:00:00Z'),
+  (7, 'lucia', 'Lo de los reintentos, oro',           '2026-11-19T09:30:00Z'),
+  (7, 'ana',   '¿Y la idempotencia?',                 '2026-11-19T11:00:00Z'),
+  (7, 'marta', 'Necesito la parte 2',                 '2026-11-20T10:00:00Z'),
+  (7, 'luis',  'Justo lo que buscaba',                '2026-11-21T20:00:00Z');
+```
+
+En `comments` no escribimos el `id`: SQLite lo pone solo (1, 2, 3…) porque es `INTEGER PRIMARY KEY`.
+
+Los datos están pensados para enseñar. Hay 7 posts y 21 comentarios. El post 6 no tiene ningún comentario a propósito, y lo usaremos en el paso 5.
+
+2. Crea la base de datos y carga el archivo, desde la raíz del repo:
+
+```sh
+sqlite3 db/blog.db < db/schema.sql
+```
+
+Esto crea el archivo `db/blog.db` y ejecuta todo el SQL de arriba. Si lo vuelves a ejecutar, dará el error `table posts already exists`. Para empezar de cero, borra `db/blog.db` primero.
+
+⚠️ No he podido ejecutar este SQL yo: el entorno me pidió permiso para usar `sqlite3`. Por eso lo comprobamos con tu query.
+
+### Tu parte: tu primera query
+
+Una consulta que lee datos tiene esta forma:
+
+```sql
+SELECT columnas FROM tabla;
+```
+
+- `SELECT` dice qué columnas quieres. `*` significa "todas".
+- `FROM` dice de qué tabla.
+- El `;` termina la consulta.
+
+Pasos:
+1. Crea el archivo `db/queries.sql`. Ahí irán todas tus queries.
+2. Escribe una query que muestre **todas las columnas de `posts`**.
+3. Escribe otra que haga lo mismo con **`comments`**.
+4. Ejecútalas con:
+
+```sh
+sqlite3 -header -column db/blog.db < db/queries.sql
+```
+
+`-header -column` sirve para ver el resultado en forma de tabla, con los nombres de las columnas.
+
+**Así sabes que está bien:** deberías ver 7 posts y 21 comentarios. Mira en `comments` la columna `post_id`. Para cada post, cuenta a mano cuántas veces aparece su `id`. Ese es el número que SQL calculará por ti en el paso 3.
+
+Cuando lo tengas, pégame la salida o dime "listo" y yo reviso tu `queries.sql`.
+RESULT_FINAL success 9 0.7003434

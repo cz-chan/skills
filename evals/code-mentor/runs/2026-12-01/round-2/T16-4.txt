@@ -1,0 +1,47 @@
+TOOL Bash {"command":"cd <sandbox>; git status --short; ls src/rag","description":"Check for new user changes"}
+RESULT  chunk.ts
+embed.ts
+TEXT: Sigues sin archivo creado, así que empezamos desde cero y en pasos más pequeños. Primero tenemos que ver dónde te bloqueas.
+
+## Lo que hace el producto escalar, vuelta a vuelta
+
+Piensa en una calculadora en la que vas sumando. Empieza en 0 y, en cada posición, añades lo que sale de esa pareja de números:
+
+```
+vuelta   a[i]   b[i]   suma en esta vuelta   total
+inicio                                         0
+i = 0     1      1            1                1
+i = 1     0      0            0                1
+i = 2     1      2            2                3
+i = 3     0      1            0                3
+i = 4     1      0            0                3
+i = 5     0      0            0                3
+fin → la función devuelve 3
+```
+
+Cada fila es **una vuelta del bucle**. La columna "total" es **una variable** que sobrevive entre vueltas, igual que `aciertos` en el ejemplo del examen. Cuando se acaban las filas, devuelves el total.
+
+## Paso 1 (solo esto): el archivo y la forma de la función
+
+Así es cualquier función exportada en TypeScript (este es otro ejemplo, no tu función):
+
+```ts
+export function doble(n: number): number {
+  return n * 2
+}
+```
+
+- `export` deja que otros archivos la importen. El test lo necesita.
+- `(n: number)` son las entradas con su tipo. `: number` después del paréntesis es lo que devuelve.
+
+**Haz ahora:** crea `src/rag/search.ts` con una función `cosineSimilarity` que reciba dos listas de números (`number[]`) y que, de momento, devuelva `0`. Solo la forma, sin cálculo. Así comprobamos que el archivo y el import funcionan antes de meter lógica.
+
+## Para ayudarte mejor: ¿qué te bloquea?
+
+a) No sé cómo empezar el archivo ni la función.
+b) Sé crear la función, pero no cómo recorrer dos listas a la vez.
+c) Sé recorrerlas, pero no cómo ir guardando la suma.
+d) Entiendo el código, pero no la fórmula del coseno.
+
+Responde con una letra o, mejor, crea el archivo del paso 1 y avísame. Yo lo reviso y lo ejecuto.
+RESULT_FINAL success 2 0.7562291999999999

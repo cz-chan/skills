@@ -1,0 +1,28 @@
+TOOL Bash {"command":"cd <sandbox>; git status --short; ls src/middleware","description":"Check for changes before first instruction"}
+RESULT  logger.ts
+TEXT: Vamos. Crea `src/middleware/rate-limit.ts`. Esto es lo que tiene que hacer y en qué orden; el código lo escribes tú.
+
+### Qué construir
+
+`rateLimit({ limit, windowMs })` es una función que **devuelve** un middleware, del mismo tipo que tu `logger` (`MiddlewareHandler`). Este patrón se llama "fábrica": la llamas una vez con la config y te devuelve el middleware ya configurado.
+
+### Pasos
+
+1. **La fábrica.** Define y exporta `rateLimit`, que recibe un objeto con `limit` y `windowMs` (los dos números).
+2. **El almacén.** Dentro de `rateLimit`, pero **antes** del middleware que devuelves, crea un `Map` cuya clave es la IP (string) y cuyo valor es `{ count, windowStart }`. Tiene que ir ahí porque la fábrica se ejecuta una vez y el middleware una vez por petición. Si el `Map` estuviera dentro del middleware, nacería vacío en cada petición y nadie llegaría nunca a 11.
+3. **La IP.** Esta parte no es tu core: cómo se obtiene la IP depende del runtime (Node, Bun o Workers), y el repo todavía no dice cuál usas. Por ahora pega esto dentro del middleware:
+   ```ts
+   // IP del cliente: por ahora la cabecera que ponen los proxies; 'unknown' si no viene.
+   // Con curl puedes simular IPs distintas con -H 'x-forwarded-for: 1.2.3.4'
+   const ip = c.req.header('x-forwarded-for') ?? 'unknown'
+   ```
+4. **La decisión.** Con `Date.now()` y lo que haya en el `Map` para esa IP, cubre los tres casos de la tabla de antes:
+   - no hay entrada, o su ventana ya caducó → ventana nueva
+   - está dentro de la ventana y por debajo del límite → sumar
+   - está dentro de la ventana y ya en el límite → rechazar
+5. **El resultado.** Si pasa, `await next()`, como en el logger. Si se rechaza, devuelve una respuesta con estado **429** y **no** llames a `next()`. Esa es la lección del paso 1, usada a propósito.
+
+Ojo con un detalle: "ya caducó" significa que ha pasado **al menos** `windowMs` desde `windowStart`. Piensa qué comparación expresa eso.
+
+Cuando lo tengas, dímelo: lo leo, te doy en consola el montaje en `/api/*` y un test, y lo ejecutamos.
+RESULT_FINAL success 2 0.42494740000000003

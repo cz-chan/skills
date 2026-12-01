@@ -1,0 +1,47 @@
+TOOL Bash {"command":"node --version; ls <sandbox>/node_modules 2>&1 | head -3","description":"Check Node version and installed deps"}
+RESULT  v26.13.1
+ls: <sandbox>/node_modules: No such file or directory
+TEXT: Vamos. Primero solo `cosineSimilarity`; `search` va después, cuando la base funcione.
+
+## Tu parte: `cosineSimilarity(a, b)`
+
+Crea `src/rag/search.ts` y exporta `cosineSimilarity(a: number[], b: number[]): number`.
+
+Pasos (la fórmula ya la viste en el resumen):
+1. Calcula el producto punto de `a` y `b`.
+2. Calcula la longitud de cada vector.
+3. Devuelve el cociente. Antes de dividir, piensa en lo que te pregunté: si un vector es todo ceros, su longitud es 0. ¿Qué daría la división y qué debería devolver la función? Por ejemplo, la pregunta "¿hola?" no comparte ninguna palabra con el vocabulario.
+
+Puedes suponer que `a` y `b` tienen la misma longitud. Eso lo garantiza el vocabulario compartido del paso 2.
+
+## Mi parte: el test
+
+Crea `src/rag/search.test.ts` y pega esto:
+
+```ts
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { cosineSimilarity } from './search.ts'
+
+test('cosineSimilarity', () => {
+  // Misma dirección, distinta longitud → 1. Es la propiedad por la que lo usamos.
+  assert.equal(cosineSimilarity([1, 1, 0], [2, 2, 0]), 1)
+  // Sin palabras en común → 0
+  assert.equal(cosineSimilarity([1, 0], [0, 1]), 0)
+  // Vector todo ceros (pregunta sin palabras del vocabulario) → 0, no NaN
+  assert.equal(cosineSimilarity([0, 0], [1, 1]), 0)
+})
+```
+
+Cada caso comprueba una de las ideas del resumen: el primero, que la longitud no cuenta; el segundo, el mínimo; el tercero, el caso borde.
+
+Para ejecutarlo:
+
+```
+node --test src/rag/search.test.ts
+```
+
+Tienes Node v26 (lo he comprobado), que ejecuta `.ts` directamente sin instalar nada. Una consecuencia: en los imports locales hay que poner la extensión (`'./search.ts'`). Lo vas a necesitar cuando `search.ts` importe de `embed.ts`.
+
+Cuando lo tengas, avísame. Leo tu código y paso el test.
+RESULT_FINAL success 2 0.5526186

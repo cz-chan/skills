@@ -1,0 +1,15 @@
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md","old_string":"- Stuck on: how to delete from the Map from another file (Map is not exported).","new_
+RESULT  The file <sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md has been updated successfully.
+TEXT: No es la a: la correcta es la **b**.
+
+Que el POST cambie Neon no cambia la caché, porque son dos sitios distintos. A t=0 la caché guardó la lista sin el post nuevo, con `expiresAt` = t=10 min. A t=2 min, `getCache` compara las horas, ve que no ha caducado y devuelve esa lista vieja (HIT) sin consultar Neon. Nadie le ha dicho que los datos cambiaron, y para eso sirve `invalidateCache`.
+
+```
+t=0     GET   → MISS → guarda [1,2,3,4], caduca t=10
+t=1     POST  → Neon: [1,2,3,4,5]    caché: [1,2,3,4]  (sin invalidar)
+t=2     GET   → HIT  → [1,2,3,4]     ← dato obsoleto
+t=10+   GET   → MISS → [1,2,3,4,5]
+```
+
+Lo he apuntado en el archivo de progreso como el error a repasar. No he hecho commit. El archivo sigue sin renombrar; el comando para hacerlo está en mi mensaje anterior.
+RESULT_FINAL success 2 1.059423465

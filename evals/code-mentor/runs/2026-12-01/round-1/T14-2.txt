@@ -1,0 +1,27 @@
+TEXT: Before editing the progress file I need the memory format rules.
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/memory.md"}
+RESULT  1	# Memory files
+2	
+3	Read this before creating or updating any file in `.code-mentor/memory/`.
+4	Full examples (a progress file halfway and a finishe
+TOOL Read {"file_path":"<sandbox>/.code-mentor/memory/patterns/0001-observer-notifications-progress.md"}
+RESULT  1	---
+2	status: in-progress
+3	topic: Notificaciones con el patrón Observer
+4	concepts: [design-patterns, observer, events, decoupling]
+5	level: junior
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/patterns/0001-observer-notifications-progress.md","old_string":"Paso 3: decidir qué eventos hay y qué datos lleva cada uno. Siguiente: e
+RESULT  The file <sandbox>/.code-mentor/memory/patterns/0001-observer-notifications-progress.md has been updated successfully. (file state is current in your 
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/patterns/0001-observer-notifications-progress.md","old_string":"updated: 2026-10-13","new_string":"updated: 2026-12-01"}
+RESULT  The file <sandbox>/.code-mentor/memory/patterns/0001-observer-notifications-progress.md has been updated successfully. (file state is current in your 
+TEXT: Progreso guardado en `.code-mentor/memory/patterns/0001-observer-notifications-progress.md`.
+
+- **Paso 3, a medias:** los eventos son `post:created` y `post:deleted`. Todavía no están en el código.
+- **Falta:** decidir qué datos lleva cada evento, escribirlos como tipos en `src/events/` y pasar el done check (`npx tsc --noEmit`).
+- **Pendiente:** `Emitter<T>` usa un solo `T` para todos los eventos, y no encaja con dos eventos que llevan datos distintos.
+- **Próxima sesión:** te pregunto dónde quieres las soluciones (consola o archivo) y propones los datos de cada evento.
+
+`post:deleted` no estaba en el acuerdo, que solo cubría la publicación. Si quieres que también avise, lo añadimos al acuerdo la próxima vez.
+
+No he hecho commit. Hasta la próxima.
+RESULT_FINAL success 5 0.5020882000000001

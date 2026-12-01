@@ -1,0 +1,85 @@
+TOOL Skill {"skill":"code-mentor","args":"quiero aprender cómo funciona un ORM por dentro construyendo uno pequeño desde cero"}
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"ls -la; ls -R .code-mentor 2>/dev/null; git status --short; git log -5 --oneline; ls PLAN.md 2>/dev/null; cat .gitignore 2>/dev/null","description":"Check repo state and existing mentor me
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/project-setup.md"}
+RESULT  total 32
+drwxr-xr-x@ 10 user  wheel  320 Dec  1 11:22 .
+drwxr-xr-x@ 19 user  wheel  608 Dec  1 11:22 ..
+drwxr-xr-x@  3 user  wheel   96 Dec  1 11:22 .
+RESULT  1	# Project setup (once per project)
+2	
+3	Ask both questions in the same message as the agreement (mode A), or the first
+4	time you create `.code-ment
+TOOL Bash {"command":"cat AGENTS.md package.json; ls -R src runs | head -50","description":"Inspect project files"}
+RESULT  # c12z.io blog API
+
+Mini blog API in Hono. Stack: TypeScript, Hono, Neon (Postgres).
+{
+  "name": "c12z-demo",
+  "type": "module",
+  "dependencies": {
+
+TOOL Bash {"command":"cat src/index.ts src/posts.ts","description":"Read source files"}
+RESULT  import { Hono } from 'hono'
+import { posts } from './posts'
+
+const app = new Hono()
+
+app.get('/', (c) => c.text('c12z blog'))
+
+app.get('/api/posts', (
+TEXT: Repo visto: API Hono en TS, `posts` en memoria (`src/posts.ts`), dependencia de Neon ya en `package.json`, sin `.code-mentor/` previo. Buen sitio para meter un mini-ORM.
+
+Antes de empezar, unas preguntas (responde p.ej. `1b 2a 3c…`):
+
+**1. Objetivo / "hecho"**
+- a) ORM conectado al blog: `/api/posts` sale de Postgres vía tu ORM (recomendado, aprendes con un caso real)
+- b) ORM aislado, solo con tests, sin tocar la API
+- c) Otra cosa (dime)
+
+**2. Qué quieres entender sobre todo** (puedes elegir varias)
+- a) Generar SQL desde objetos (query builder: `where`, `orderBy`, parámetros `$1`)
+- b) Mapear filas ↔ objetos (`author_id` → `authorId`, tipos)
+- c) Definir modelos/esquema y que TypeScript infiera los tipos (`Post` sale del esquema)
+- d) Relaciones (`post.author`, problema N+1)
+- e) Migraciones / `CREATE TABLE` desde el modelo
+
+**3. Base de datos**
+- a) Neon real (necesitas `DATABASE_URL`)
+- b) Postgres local en memoria (PGlite, sin cuenta) — te lo preparo yo
+- c) Me da igual, decide tú
+
+**4. Quién hace cada parte** — para cada una: **T** = tú la escribes, **G** = tú con mi guía, **Y** = yo te doy el código para pegar
+- Definición de modelos/columnas: _
+- Query builder (SQL + parámetros): _
+- Ejecutar consultas (conexión): _
+- Mapeo filas → objetos: _
+- CRUD (`find`, `insert`, `update`, `delete`): _
+- Relaciones: _
+- Tests y cableado con Hono: _ (por defecto Y)
+
+**5. Tu nivel en TypeScript**
+- a) Lo básico (tipos, funciones, clases)
+- b) Uso genéricos sin problema
+- c) Escribo tipos condicionales/mapeados (`keyof`, `infer`)
+- d) Avanzado, diseño tipos de librerías
+
+**6. Tu nivel con SQL**
+- a) `SELECT` simples
+- b) `JOIN`, `WHERE`, índices
+- c) Sé por qué existen consultas parametrizadas y qué es N+1
+- d) Avanzado
+
+**7. Si te atascas y pides la solución, ¿dónde la pongo?**
+- a) En la consola y tú la copias (recomendado: esa fricción hace que la recorras y aprendas más)
+- b) Directamente en tu código
+
+Siempre te explico por qué es así.
+
+**8. Progreso:** creo `.code-mentor/memory/orm/0001-mini-orm-progress.md` en la raíz para guardar tu avance entre sesiones (no en `.claude/`, ahí no se puede escribir). ¿Añado `.code-mentor/` a `.gitignore`? (s/n)
+
+**9. Proyecto de aprendizaje:** ¿añado a `AGENTS.md` esta línea para que use code-mentor aquí automáticamente? (s/n)
+> Este repo es para aprender. Para peticiones de crear o cambiar código, usa la skill code-mentor. No edites código salvo que te pida explícitamente escribirlo, o que haya elegido que las soluciones vayan en mis archivos.
+
+Con esto te propongo el acuerdo (quién hace qué + diagrama) y arrancamos.
+RESULT_FINAL success 7 0.2880762

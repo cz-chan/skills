@@ -1,0 +1,96 @@
+TOOL Skill {"skill":"code-mentor","args":"seguimos"}
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"ls -R .code-mentor 2>/dev/null; git status; git log -5 --format='%h %ad %s' --date=iso; ls","description":"Find progress files and git state"}
+RESULT  memory
+
+.code-mentor/memory:
+patterns
+
+.code-mentor/memory/patterns:
+0001-strategy-export-progress.md
+On branch main
+nothing to commit, working tree c
+TOOL Read {"file_path":"<sandbox>/.code-mentor/memory/patterns/0001-strategy-export-progress.md"}
+RESULT  1	---
+2	status: in-progress
+3	topic: Export posts with the Strategy pattern
+4	concepts: [design-patterns, strategy, interfaces, open-closed]
+5	level: 
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/resume.md"}
+RESULT  1	# Resume briefing
+2	
+3	Give it once, at the start of each session that resumes unfinished work, always
+4	in the user's language, even though the pro
+TOOL Bash {"command":"git show --stat ace21a3; cat AGENTS.md package.json; ls -R src","description":"Inspect wip commit and project files"}
+RESULT  commit ace21a365af7a97932d19562d513dc652ce06ba7
+Author: fixture <fixture@local>
+Date:   Tue Dec 1 11:23:10 2026 +0100
+
+    wip strategy-export
+
+ .../p
+TOOL Bash {"command":"cat src/export/export.ts src/export/format.ts; cat src/posts.ts | head -30","description":"Read export code and posts model"}
+RESULT  import type { Post } from '../posts'
+
+export function exportPosts(posts: Post[], format: string): string {
+  switch (format) {
+    case 'json':
+      
+TEXT: Retomamos **Export de posts con el patrón Strategy** (`.code-mentor/memory/patterns/0001-strategy-export-progress.md`, paso 3 de 5). Repo coincide con el archivo: `format.ts` hecho y el `switch` todavía en `export.ts`. Aún no hay `csv.ts`.
+
+## Dónde estamos
+
+**Objetivo:** `GET /api/posts/export?format=json|csv|md`, para aprender Strategy.
+- ✅ 1. Encontraste lo que varía: el `switch` de `src/export/export.ts`. Lo que cambia al añadir un formato es esa función y nada más.
+- ✅ 2. Escribiste el contrato `ExportFormat` (`contentType` + `render(posts)`) en `src/export/format.ts`.
+- ▶ 3. **Ahora:** sacar cada `case` del switch a su propio archivo, empezando por `csv`.
+- ⏳ 4. Cambiar el switch por una tabla `formato → estrategia`.
+- ⏳ 5. Ruta + test (yo) y la prueba final de añadir `xml`.
+
+Paso 2 → paso 3: ya tienes el contrato, pero nada lo cumple todavía. Ahora toca crear las estrategias que sí lo cumplen.
+
+## El problema
+
+Hoy `exportPosts(posts, 'csv')` con el post 1 devuelve:
+```
+id,title,createdAt
+1,"Por qué uso Hono",2026-09-01T10:00:00Z
+```
+Bien. Pero JSON, CSV y Markdown viven en la misma función. Si mañana añades `xml`, editas esa función otra vez. Si en ese mismo commit rompes una comilla del caso CSV, `?format=json` ya no compila y se cae también, aunque no lo hayas tocado.
+
+## La idea
+
+Una **estrategia** es un objeto que sabe hacer una sola variante del trabajo y cumple el contrato común. `csv.ts` exporta un objeto que cumple `ExportFormat`:
+- `contentType`: lo que la ruta mandará en la cabecera `Content-Type` (para CSV, el tipo MIME de CSV).
+- `render(posts)`: hace exactamente lo que hace hoy el `case 'csv'`.
+
+Traza: `csv.render([post1])` → misma salida que arriba. `csv.contentType` → el tipo CSV. Quien la llama solo sabe que tiene un `ExportFormat`. No sabe que es CSV.
+
+## Por qué así
+
+La alternativa obvia es dejar el switch y añadir cases. Funciona con 3 formatos, pero cada formato nuevo **modifica** código que ya funcionaba. Con estrategias, un formato nuevo es **código nuevo**: un archivo más. Eso es el principio abierto/cerrado (open/closed): el código queda abierto a extensiones y cerrado a cambios.
+
+## Qué nos da
+
+Al terminar el paso 3 tendrás 3 archivos independientes. Un bug en `csv.ts` no puede tocar JSON. El switch sigue existiendo hasta el paso 4, así que nada se rompe mientras tanto. Prueba final (paso 5): añadir `xml` = 1 archivo nuevo + 1 línea en la tabla, sin tocar la ruta.
+
+## Cómo
+
+```
+            ┌──────── ExportFormat (format.ts) ─────────┐
+            │  contentType: string                      │
+            │  render(posts): string                    │
+            └──────────────────────────────────────────┘
+                 ▲              ▲               ▲
+             csv.ts          json.ts      markdown.ts
+              TÚ               TÚ              TÚ
+```
+1. Crea `src/export/csv.ts`.
+2. Exporta un objeto que cumpla `ExportFormat` (que TypeScript te lo compruebe).
+3. Mueve ahí la lógica del `case 'csv'`.
+4. Repite con `json.ts` y `markdown.ts`.
+
+Las soluciones siguen yendo **a la consola**, como acordamos.
+
+¿Queda claro? ¿Empezamos con `csv.ts`?
+RESULT_FINAL success 8 0.31392700000000007

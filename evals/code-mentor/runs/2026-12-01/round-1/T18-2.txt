@@ -1,0 +1,181 @@
+TOOL Bash {"command":"cd <sandbox>; cat .claude/skills/code-mentor/references/memory.md .claude/skills/code-mentor/references/memory-example.md; which node bun; node -v; bun -v","description":"Read memory forma
+RESULT ERR  This Bash command contains multiple operations. The following part requires approval: bun -v
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/memory.md"}
+RESULT  1	# Memory files
+2	
+3	Read this before creating or updating any file in `.code-mentor/memory/`.
+4	Full examples (a progress file halfway and a finishe
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/memory-example.md"}
+RESULT  1	# Memory file examples
+2	
+3	Examples of how to write files in `.code-mentor/memory/` (rules in `memory.md`).
+4	This file is a reference only — never
+TOOL Read {"file_path":"<sandbox>/.gitignore"}
+RESULT  1	runs/
+2	
+TOOL Agent {"subagent_type":"web-fetch","description":"Verify Hono docs links","prompt":"Fetch these URLs and for each report: does it load (yes/no), its title, and 2-3 lines on what it covers. 1) https://hono.d
+RESULT  [{"type":"text","text":"Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the
+TOOL Bash {"command":"node -v; which bun","description":"Check installed runtimes"}
+RESULT  v26.13.1
+~/.bun/bin/bun
+TOOL WebFetch {"url":"https://hono.dev/docs/helpers/jwt","prompt":"Report: page title; whether it documents verify() imported from 'hono/jwt' and its signature; what verify() does on an invalid or expired token (th
+RESULT ERR  Permission to use WebFetch has been denied. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to a
+TOOL WebFetch {"url":"https://hono.dev/docs/guides/middleware","prompt":"Report: page title; whether it explains custom middleware via createMiddleware and/or async (c, next) => {...} with await next(). Quote exact
+RESULT ERR  Permission to use WebFetch has been denied. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to a
+TOOL WebFetch {"url":"https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Authorization","prompt":"Report: page title; whether it explains the Authorization header and the Bearer scheme. Summarize i
+TOOL WebFetch {"url":"https://jwt.io/introduction","prompt":"Report: page title; whether it explains JWT structure as header.payload.signature. Summarize in your own words."}
+RESULT ERR  Permission to use WebFetch has been denied. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to a
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.gitignore","old_string":"runs/\n","new_string":"runs/\n.code-mentor/\n"}
+RESULT  The file <sandbox>/.gitignore has been updated successfully. (file state is current in your context — no need to Read it back)
+RESULT  Fetched https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Authorization (HTTP 200 OK, text/html, 51352 characters, truncated to the 
+TEXT: Only 1 of 4 pages could be fetched. WebFetch was denied for the other three, with a permission error, not an HTTP error. I did not retry or try another route, because that would work around the denial.
+
+1) **https://hono.dev/docs/helpers/jwt**: Not loaded (permission denied). Nothing verified about `verify()`, its signature, or its behavior on invalid or expired tokens.
+
+2) **https://hono.dev/docs/guides/middleware**: Not loaded (permission denied). Nothing verified about `createMiddleware` or `await next()`.
+
+3) **https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Authorization**: Loaded (HTTP 200). Title: "Authorization header - HTTP | MDN".
+   - Confirmed: the header is used to provide credentials so a user agent can authenticate with a server and access protected resources. The page also gives the syntax `Authorization: <auth-scheme> <authorization-parameters>` and a Basic example.
+   - Not confirmed: "Bearer." The visible text covers Basic, Digest, Negotiate, and AWS4-HMAC-SHA256 but does not mention Bearer. The tool's summary of the unread final part also says Bearer is absent, but that summary conflicts with the visible text (it says the page does not explain the Authorization header at all), so I am relying on the verbatim text.
+
+4) **https://jwt.io/introduction**: Not loaded (permission denied). Nothing verified about the header.payload.signature structure.
+
+Sending these URLs again would hit the same denial. The permission would need to be granted before they can be fetched.
+TOOL Write {"file_path":"<sandbox>/.code-mentor/memory/auth/0001-jwt-middleware-progress.md","content":"---\nstatus: in-progress\ntopic: JWT middleware in Hono to protect write routes\nconcepts: [authentication,
+RESULT  File created successfully at: <sandbox>/.code-mentor/memory/auth/0001-jwt-middleware-progress.md (file state is current in your context — no need to R
+TOOL Bash {"command":"node -e '\nconst c=require(\"crypto\");const b=o=>Buffer.from(JSON.stringify(o)).toString(\"base64url\");\nconst h=b({alg:\"HS256\",typ:\"JWT\"}),p=b({sub:1,exp:1764590400});\nconst s=c.cr
+RESULT ERR  This command requires approval
+TEXT: Ya he creado tu archivo de progreso y he metido `.code-mentor/` en el `.gitignore`. Antes de pasar a tu código te explico cómo funciona JWT.
+
+## 1. Qué problema resuelve
+
+Ahora mismo cualquiera puede hacer `POST /api/posts` y escribir en tu blog. El servidor necesita saber **quién** hace cada petición. Pero HTTP no recuerda nada entre una petición y la siguiente. Por eso el cliente tiene que presentar una prueba de identidad **en cada petición**. Esa prueba es el token.
+
+## 2. Qué es un JWT
+
+Un JWT (JSON Web Token) es un texto con tres partes separadas por puntos:
+
+```
+eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9 . eyJzdWIiOjF9 . <firma>
+└──────────── header ──────────────┘   └ payload ┘    └ firma ┘
+```
+
+- **Header**: es JSON en base64url. Si lo decodificas sale `{"alg":"HS256","typ":"JWT"}`, que indica cómo se firmó.
+- **Payload**: también es JSON en base64url. Decodificado da `{"sub":1}`, que significa "este token es del usuario 1". `sub` (subject) es el nombre estándar para el id del usuario.
+- **Firma**: es `HMAC-SHA256(header + "." + payload, SECRETO)`. HMAC es una función que mezcla un texto con una clave secreta y da un resultado que no puedes calcular sin esa clave.
+
+**Lo importante:** base64url **no cifra**. Cualquiera puede leer el payload, así que nunca metas contraseñas ahí. Lo que protege el token es la **firma**: solo tu servidor conoce `SECRETO`, así que solo él puede generar una firma válida.
+
+## 3. Ejemplo paso a paso: por qué no se puede falsificar
+
+| Caso | Qué llega al servidor | Qué hace el servidor | Resultado |
+|---|---|---|---|
+| 1. Token legítimo | header + `{"sub":1}` + firma A | recalcula la firma con SECRETO → A. ¿Coincide con A? Sí | ✅ pasa, usuario 1 |
+| 2. Alguien cambia el payload | header + `{"sub":2}` + firma A | recalcula → **B**. ¿B = A? No | ❌ 401 |
+| 3. Sin token | nada | no hay nada que comprobar | ❌ 401 |
+| 4. Token caducado | payload con `exp` en el pasado | la firma está bien, pero `exp` < ahora | ❌ 401 |
+
+En el caso 2, el atacante tendría que calcular la firma B y no puede, porque no tiene SECRETO.
+
+## 4. Cómo viaja el token
+
+El cliente lo manda en un header HTTP:
+
+```
+POST /api/posts
+Authorization: Bearer eyJhbGciOi...
+Content-Type: application/json
+```
+
+`Bearer` significa "quien porta (bears) este token". Tu middleware tiene que separar esa palabra del token.
+
+## 5. Qué es un middleware en Hono
+
+Es una función que se ejecuta **antes** de la ruta y decide si la petición sigue o no:
+
+```
+petición ──▶ [middleware] ──await next()──▶ [ruta POST /api/posts] ──▶ 201
+                  │
+                  └── return c.json(..., 401) ──▶ la ruta nunca se ejecuta
+```
+
+Ejemplo con otra idea (un log, no la autenticación), para que veas la forma:
+
+```ts
+app.use('/api/*', async (c, next) => {
+  console.log('antes:', c.req.method, c.req.path)
+  await next()                      // aquí se ejecuta la ruta
+  console.log('después:', c.res.status)
+})
+```
+
+Si un middleware hace `return` de una respuesta **sin** llamar a `next()`, la cadena se corta ahí. Eso es exactamente lo que harás con el 401.
+
+## 6. Plan
+
+1. ⬅ **ahora**: yo te doy el login, la ruta POST y el test
+2. Tú: leer `Authorization` y sacar el token, y si falta, 401
+3. Tú: verificar el token con `verify()` de `hono/jwt`, y si es inválido, 401
+4. Tú: guardar el payload en el contexto y usar `sub` como `authorId`
+5. Tú: conectarlo con `app.use` solo en las rutas de escritura
+
+Para las respuestas que no contestaste uso las opciones recomendadas: `verify()` de Hono y una ruta `/api/login` con usuario fijo. Como estás empezando, el `app.use` (paso 5) también lo haces tú: son 1–2 líneas y es lo que explica cómo se aplica un middleware solo a algunas rutas.
+
+## Mi parte (para pegar en `src/index.ts`)
+
+Arriba, junto a los otros imports:
+
+```ts
+import { sign } from 'hono/jwt'
+
+// El secreto sale de una variable de entorno, nunca del código: si estuviera
+// en el código, cualquiera con acceso al repo podría firmar tokens.
+const SECRET = process.env.JWT_SECRET
+if (!SECRET) throw new Error('Falta JWT_SECRET en .env')
+```
+
+Antes de `export default app`:
+
+```ts
+// Login de prueba con un usuario fijo. En una app real comprobarías
+// el usuario y la contraseña (hasheada) contra la base de datos.
+app.post('/api/login', async (c) => {
+  const { username, password } = await c.req.json()
+  if (username !== 'ana' || password !== 'secreto123') {
+    return c.json({ error: 'Credenciales incorrectas' }, 401)
+  }
+  const payload = {
+    sub: 1,                                        // id del usuario → tu middleware lo leerá
+    exp: Math.floor(Date.now() / 1000) + 60 * 60,  // caduca en 1 hora (segundos Unix)
+  }
+  return c.json({ token: await sign(payload, SECRET) })
+})
+
+// Crear post. De momento está SIN proteger: esto es lo que tu middleware cerrará.
+app.post('/api/posts', async (c) => {
+  const { title, body } = await c.req.json()
+  const post = {
+    id: posts.length + 1,
+    title,
+    body,
+    authorId: 1,            // provisional: en el paso 4 vendrá del token (sub)
+    createdAt: new Date().toISOString(),
+  }
+  posts.push(post)
+  return c.json(post, 201)
+})
+```
+
+Crea también un archivo `.env` en la raíz con una línea `JWT_SECRET=` seguida de un texto largo y aleatorio. **Ojo:** `.env` todavía no está en `.gitignore`, así que podrías subir el secreto a git sin querer. ¿Lo añado?
+
+Si quieres profundizar por tu cuenta: [MDN: header Authorization](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Authorization) (oficial; explica el header, aunque no detalla `Bearer`). No he podido comprobar que carguen las páginas de la documentación de Hono ni de jwt.io, así que no te las enlazo.
+
+## Antes de seguir necesito
+
+1. **Runtime:** tienes Node v26 y Bun instalados, pero no hay lockfile.
+   - a) Bun (recomendado): ejecuta `export default app` y TypeScript directamente, y lee `.env` solo.
+   - b) Node: necesita además `@hono/node-server` y cargar `.env` aparte.
+2. **¿Instalo las dependencias?** No hay `node_modules`. Con Bun sería `bun install`, que instala las versiones fijas que ya tienes en `package.json` (`hono@4.6.0`, `@neondatabase/serverless@0.10.0`). Cuando instale, te paso el test y comprobamos que **ahora** `POST /api/posts` devuelve 201 sin token: ese es el agujero que vas a cerrar.
+3. **¿Añado `.env` al `.gitignore`?**
+4. **¿Añado a `AGENTS.md` la línea de modo aprendizaje?** Quedó sin respuesta.
+RESULT_FINAL success 10 0.647293305

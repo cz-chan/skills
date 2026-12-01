@@ -1,0 +1,60 @@
+TEXT: Aquí la tienes. Primero el porqué y luego el código, para que lo copies tú en `src/middleware/rate-limit.ts`.
+
+### Por qué es así
+
+- **Fábrica + closure.** `rateLimit(...)` se ejecuta **una vez**, al montarlo. Crea el `Map` y devuelve el middleware. El middleware se ejecuta **en cada petición**, pero sigue viendo ese mismo `Map`, porque se creó en el scope de fuera. A eso se le llama closure. Por eso el contador sobrevive entre peticiones. Y si montas `rateLimit` dos veces con configs distintas, cada montaje tiene su propio `Map`.
+- **Un solo `if` para "ventana nueva".** "No hay entrada" y "la ventana caducó" se resuelven igual: empezar de cero con `count: 1`. Juntarlos evita duplicar código.
+- **`>=` al comprobar la caducidad.** Si han pasado exactamente 60 000 ms, el minuto ya terminó. Con `>` esa petición contaría todavía en la ventana vieja.
+- **Comprobar antes de sumar.** Si `count` ya vale `limit` (10), esta sería la 11ª: se rechaza y no se suma. Así `count` nunca pasa de 10.
+- **`return c.text(..., 429)` sin `next()`.** Es la lección del paso 1 usada a propósito: la cadena se corta aquí, la ruta nunca se ejecuta y el cliente recibe 429 ("Too Many Requests").
+- **Mutar `entry.count++`.** `entry` es el mismo objeto que está guardado en el `Map`, así que no hace falta volver a hacer `set`.
+
+### Traza con `limit: 10`, `windowMs: 60000`, IP `1.2.3.4`
+
+```
+t=0        get → undefined             → set {count:1, start:0}      → next()
+t=40000    get → {count:10, start:0}   → 40000-0 < 60000, 10 >= 10   → 429
+t=61000    get → {count:10, start:0}   → 61000-0 >= 60000            → set {count:1, start:61000} → next()
+```
+
+### Código
+
+```ts
+import type { MiddlewareHandler } from 'hono'
+
+type Options = { limit: number; windowMs: number }
+type Entry = { count: number; windowStart: number }
+
+export const rateLimit = ({ limit, windowMs }: Options): MiddlewareHandler => {
+  // Se crea UNA vez por montaje; el middleware de abajo lo comparte en cada petición
+  const hits = new Map<string, Entry>()
+
+  return async (c, next) => {
+    // IP del cliente: por ahora la cabecera que ponen los proxies; 'unknown' si no viene.
+    const ip = c.req.header('x-forwarded-for') ?? 'unknown'
+    const now = Date.now()
+    const entry = hits.get(ip)
+
+    // Sin entrada, o su minuto ya acabó → ventana nueva, esta petición es la 1ª
+    if (!entry || now - entry.windowStart >= windowMs) {
+      hits.set(ip, { count: 1, windowStart: now })
+      return next()
+    }
+
+    // Ya lleva `limit` en esta ventana → cortar la cadena (no next())
+    if (entry.count >= limit) {
+      return c.text('Too Many Requests', 429)
+    }
+
+    entry.count++
+    await next()
+  }
+}
+```
+
+Dos límites que aceptamos por ahora:
+- El `Map` vive en memoria. Si reinicias el servidor se vacía, y si tienes varias instancias, cada una cuenta por su lado. En producción esto se guarda en Redis o algo parecido.
+- El `Map` nunca borra las IPs viejas. Para aprender da igual; en un servidor real iría creciendo sin parar.
+
+Todavía no lo he ejecutado. Pégalo y avísame: te doy el montaje en `/api/*` y el test (paso 3), y lo comprobamos de verdad con la petición 11 → 429.
+RESULT_FINAL success 1 0.4825784

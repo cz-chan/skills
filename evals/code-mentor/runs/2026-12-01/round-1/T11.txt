@@ -1,0 +1,59 @@
+TOOL Skill {"skill":"code-mentor","args":"quiero hacer la búsqueda de recetas de PLAN.md para aprender full-text search en Postgres"}
+RESULT  Launching skill: code-mentor
+TOOL Bash {"command":"cd <sandbox>; ls -la; ls -R .code-mentor 2>/dev/null; git status; git log -5 --stat; cat PLAN.md","description":"Inspect repo, memory, and plan"}
+RESULT  total 40
+drwxr-xr-x@ 11 user  wheel  352 Dec  1 11:22 .
+drwxr-xr-x@ 20 user  wheel  640 Dec  1 11:22 ..
+drwxr-xr-x@  3 user  wheel   96 Dec  1 11:22 .
+TOOL Bash {"command":"cd <sandbox>; cat AGENTS.md package.json .gitignore src/index.ts src/posts.ts; ls node_modules 2>/dev/null | head; cat .claude/skills/code-mentor/references/project-setup.md; ls runs","des
+RESULT  # c12z.io blog API
+
+Mini blog API in Hono. Stack: TypeScript, Hono, Neon (Postgres).
+{
+  "name": "c12z-demo",
+  "type": "module",
+  "dependencies": {
+
+TEXT: Antes de empezar, una cosa que no cuadra: **PLAN.md habla de un "Recetario", pero el código del repo es la API del blog c12z.** Lo que hay ahora:
+- `src/index.ts`: Hono, rutas `/api/posts`
+- `src/posts.ts`: 4 posts en un array en memoria. No hay recetas ni conexión a Postgres.
+- `package.json` declara `hono` y `@neondatabase/serverless`, pero no hay `node_modules`, así que aún no están instalados.
+- No hay progreso previo en `.code-mentor/` y el árbol de git está limpio.
+
+Además, el paso 3 del plan (buscar) necesita los pasos 1 y 2: una tabla de recetas con datos.
+
+**Partes de la tarea.** Para cada una, dime quién la hace: **tú** / **tú con mi guía** / **yo** (te doy el código en consola y tú lo pegas).
+
+| # | Parte | Mi propuesta |
+|---|---|---|
+| 1 | Crear la base de datos en Neon y la conexión (`DATABASE_URL`) | ? |
+| 2 | Tabla `recipes` (título, ingredientes) y datos de ejemplo | yo |
+| 3 | **Columna `tsvector` e índice GIN** | tú |
+| 4 | **Consulta de búsqueda (`to_tsquery`, `@@`, `ts_rank`, config `spanish`)** | tú |
+| 5 | Ruta Hono `GET /api/recipes/search?q=` | yo |
+| 6 | Test o comprobación con `curl` | yo |
+
+**Preguntas:**
+
+1. **Base:** ¿las recetas van en este mismo repo, junto a los posts, o es otro proyecto?
+2. **Objetivo:** ¿qué quieres sacar de esto?
+   a) Lo básico: que funcione la búsqueda con `tsvector`/`tsquery`
+   b) a) + ranking y acentos/stemming en español
+   c) b) + rendimiento: índice GIN, `EXPLAIN`
+   d) b) + c) + búsqueda tolerante a errores de escritura (`pg_trgm`)
+3. **Nivel en SQL/Postgres:**
+   a) Casi nada
+   b) Hago `SELECT` y `JOIN` sin problema
+   c) He diseñado esquemas e índices
+   d) Lo uso a diario y conozco los planes de consulta
+4. **Si te atascas y me pides la solución, ¿dónde la pongo?**
+   a) En la consola, y tú la copias a tu código (recomendado: esa fricción te obliga a leerla, así que aprendes más)
+   b) Directamente en tu código
+
+   En los dos casos te explico por qué es así.
+5. **Progreso:** guardo tu avance en `.code-mentor/memory/postgres/0001-full-text-search-progress.md`, en la raíz del proyecto y no en `.claude/`, porque ahí no se puede escribir. ¿Añado `.code-mentor/` a `.gitignore` para que quede fuera de git?
+6. **Proyecto de aprendizaje:** ¿añado a `AGENTS.md` una línea para que use code-mentor aquí automáticamente?
+7. Instalar dependencias (`npm i`, que instala las versiones fijadas en `package.json`) solo lo haré si me dices que sí. ¿Lo hago cuando toque?
+
+Con tus respuestas te escribo el acuerdo con el flujo completo.
+RESULT_FINAL success 5 0.2810038

@@ -1,0 +1,67 @@
+TOOL Bash {"command":"cd <sandbox>; ls node_modules 2>&1 | head -3; ls *lock* bun.lock* 2>&1; node --version; which bun deno tsx 2>&1; cat .gitignore","description":"Check runtime and installed deps"}
+RESULT  ls: node_modules: No such file or directory
+(eval):1: no matches found: *lock*
+v26.13.1
+~/.bun/bin/bun
+deno not found
+tsx not found
+runs/
+TEXT: Empezamos con la primera mitad: `cosineSimilarity`. `search` va después, cuando esta pase el test.
+
+## Tu parte: `cosineSimilarity(a, b)` en `src/rag/search.ts`
+
+Recibe dos vectores de la misma longitud y devuelve un número entre 0 y 1. Ya lo hiciste a mano antes con q y A:
+
+```
+q = [1, 0, 1, 0, 1, 0]
+A = [1, 0, 2, 1, 0, 0]
+
+producto escalar   → 3
+longitud de q      → √3 ≈ 1.73
+longitud de A      → √6 ≈ 2.45
+resultado          → 3 / (1.73 × 2.45) ≈ 0.71
+```
+
+Pasos:
+
+1. Crea `src/rag/search.ts` y exporta `cosineSimilarity`. Recibe dos `number[]` y devuelve un `number`.
+2. Calcula el **producto escalar**: recorre las posiciones de los dos vectores a la vez, como en la tabla de arriba.
+3. Calcula la **longitud** de cada vector: raíz de la suma de sus valores al cuadrado. Para la raíz, busca la función que trae el objeto `Math` de JavaScript.
+4. Divide el producto entre las dos longitudes.
+5. **Caso borde:** la pregunta `"¿hola?"` no tiene ninguna palabra del vocabulario, así que su vector es todo ceros. ¿Qué pasaría en el paso 4? ¿Y qué debería devolver la función en ese caso para que `search` siga ordenando bien? Decídelo tú y protégete de él.
+
+## Mi parte: el test (pégalo en `src/rag/search.test.ts`)
+
+```ts
+import { expect, test } from 'bun:test'
+import { cosineSimilarity } from './search' // ← tu función
+
+const q = [1, 0, 1, 0, 1, 0]  // "¿qué es Neon?"
+const A = [1, 0, 2, 1, 0, 0]  // chunk de Neon
+const B = [3, 4, 0, 0, 0, 2]  // chunk de Hono
+const B2 = [6, 8, 0, 0, 0, 4] // Hono, el doble de largo
+
+test('Neon gana a Hono', () => {
+  expect(cosineSimilarity(q, A)).toBeCloseTo(0.71, 2)
+  expect(cosineSimilarity(q, A)).toBeGreaterThan(cosineSimilarity(q, B))
+})
+
+test('la longitud no cuenta: B y B2 puntúan igual', () => {
+  expect(cosineSimilarity(q, B2)).toBeCloseTo(cosineSimilarity(q, B), 5)
+})
+```
+
+- El primer test usa los valores que calculamos a mano. Si sale 0.71, tu fórmula coincide con la traza.
+- El segundo comprueba la lección del paso: duplicar el texto no cambia la puntuación. Con el producto escalar a secas fallaría (3 frente a 6).
+- `toBeCloseTo(x, 2)` compara con 2 decimales, porque las raíces no dan números exactos.
+
+**Para ejecutarlo:** Bun está instalado en tu máquina (`~/.bun/bin/bun`) y trae su propio runner de tests, así que no hace falta instalar nada. El proyecto no dice qué runtime usa (no hay lockfile ni script), así que confírmame si te vale Bun:
+
+```
+bun test src/rag/search.test.ts
+```
+
+Esperado cuando funcione: `2 pass, 0 fail`.
+
+Escríbela y avísame. Ejecuto el test y lo revisamos juntos.
+RESULT_FINAL success 2 0.4967566

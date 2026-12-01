@@ -1,0 +1,89 @@
+TOOL Bash {"command":"git status --short && git diff","description":"Check for user's changes"}
+RESULT   M .gitignore
+diff --git a/.gitignore b/.gitignore
+index a1e0396..fdd07cf 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1 +1,2 @@
+ runs/
++.code-mentor/
+TOOL Edit {"replace_all":false,"file_path":"<sandbox>/.code-mentor/memory/auth/0001-jwt-middleware-progress.md","old_string":"Step 1: explained what a JWT is (header.payload.signature) and how the\nBearer heade
+RESULT  The file <sandbox>/.code-mentor/memory/auth/0001-jwt-middleware-progress.md has been updated successfully. (file state is current in your context — no
+TEXT: Aquí tienes la ruta y el test. Doy por hecho que usas Bun, porque no me lo confirmaste; si prefieres Node, te lo adapto. **Todavía no he ejecutado nada**: faltan las dependencias.
+
+## 1. Ruta `POST /api/posts` (en `src/index.ts`, antes de `export default app`)
+
+```ts
+// Crear un post. De momento está SIN proteger: tu middleware cerrará este agujero.
+app.post('/api/posts', async (c) => {
+  const { title, body } = await c.req.json()   // lee el JSON que manda el cliente
+  const post = {
+    id: posts.length + 1,
+    title,
+    body,
+    authorId: 1,            // provisional: en el paso 4 saldrá del token (sub)
+    createdAt: new Date().toISOString(),
+  }
+  posts.push(post)          // se guarda en memoria y se pierde al reiniciar (aún no hay Neon)
+  return c.json(post, 201)  // 201 = "Created": el recurso se creó
+})
+```
+
+El test también necesita el `import { sign }`, la constante `SECRET` y la ruta `/api/login` del mensaje anterior. Sin la ruta de login, el test no tiene forma de conseguir un token.
+
+## 2. Test: crea `src/posts.test.ts`
+
+```ts
+import { describe, expect, test } from 'bun:test'
+
+// Secreto solo para los tests. Se pone ANTES de importar la app porque
+// index.ts lee JWT_SECRET al cargarse y lanza un error si falta.
+// Por eso el import es dinámico (await import): uno normal se ejecutaría antes.
+process.env.JWT_SECRET ??= 'secreto-solo-para-tests'
+const { default: app } = await import('./index')
+
+const json = { 'Content-Type': 'application/json' }
+const nuevoPost = JSON.stringify({ title: 'Hola', body: 'Mi primer post' })
+
+describe('POST /api/posts', () => {
+  test('sin token → 401', async () => {
+    // app.request simula una petición HTTP sin arrancar el servidor
+    const res = await app.request('/api/posts', {
+      method: 'POST',
+      headers: json,
+      body: nuevoPost,
+    })
+    expect(res.status).toBe(401)
+  })
+
+  test('con token válido → 201', async () => {
+    // 1) login → recibimos el token
+    const login = await app.request('/api/login', {
+      method: 'POST',
+      headers: json,
+      body: JSON.stringify({ username: 'ana', password: 'secreto123' }),
+    })
+    const { token } = await login.json()
+
+    // 2) usamos el token en el header Authorization, que es lo que leerá TU middleware
+    const res = await app.request('/api/posts', {
+      method: 'POST',
+      headers: { ...json, Authorization: `Bearer ${token}` },
+      body: nuevoPost,
+    })
+    expect(res.status).toBe(201)
+  })
+})
+```
+
+**Qué tiene que salir ahora:** `sin token → 401` falla (en rojo), porque recibe **201**: cualquiera puede crear posts. `con token válido → 201` pasa. Ese test en rojo es tu objetivo: cuando tu middleware funcione, se pondrá en verde y el otro tiene que seguir en verde.
+
+Si haces la prueba a mano: el primer test llama a `POST /api/posts` sin header, la ruta no comprueba nada, devuelve 201 y `expect(201).toBe(401)` falla.
+
+## Para ejecutarlo necesito tu OK
+
+1. **¿Ejecuto `bun install`?** Instala `hono@4.6.0` y `@neondatabase/serverless@0.10.0`, las versiones fijas de tu `package.json`, y crea un lockfile. Después, `bun test` y te enseño la salida real.
+2. **¿Añado `.env` al `.gitignore`?** Así el secreto no acaba en git.
+
+Progreso guardado.
+RESULT_FINAL success 3 0.8223447050000001

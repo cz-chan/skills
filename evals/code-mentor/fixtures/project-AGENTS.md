@@ -1,3 +1,3 @@
-# c12z.io demo
+# c12z.io blog API
 
-Mini app Hono. Stack: TypeScript, Hono, Neon (Postgres).
+Mini blog API in Hono. Stack: TypeScript, Hono, Neon (Postgres).

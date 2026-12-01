@@ -1,0 +1,102 @@
+TOOL Skill {"skill":"code-mentor","args":"seguimos"}
+RESULT  Launching skill: code-mentor
+TOOL Glob {"pattern":".code-mentor/memory/**/*-progress.md"}
+RESULT  .code-mentor/memory/backend/0001-ttl-cache-progress.md
+TOOL Bash {"command":"git status; git log -5 --format='%h %ad %s' --date=iso; git diff; ls; cat src/cache.ts","description":"Show git state and new file"}
+RESULT  On branch main
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard c
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/resume.md"}
+RESULT  1	# Resume briefing
+2	
+3	Give it once, at the start of each session that resumes unfinished work, always
+4	in the user's language, even though the pro
+TOOL Read {"file_path":"<sandbox>/.code-mentor/memory/backend/0001-ttl-cache-progress.md"}
+RESULT  1	---
+2	status: in-progress
+3	topic: In-memory TTL cache for GET /api/posts (Hono)
+4	concepts: [cache, ttl, cache-hit-miss, lazy-expiration, cache-inv
+TOOL Bash {"command":"cat AGENTS.md package.json; ls -la src .code-mentor/memory/backend; ls PLAN.md 2>/dev/null","description":"Read project files and list dirs"}
+RESULT ERR  Exit code 1
+# c12z.io blog API
+
+Mini blog API in Hono. Stack: TypeScript, Hono, Neon (Postgres).
+{
+  "name": "c12z-demo",
+  "type": "module",
+  "depen
+TOOL Bash {"command":"cat src/index.ts; echo ---; cat src/posts.ts","description":"Read route and posts files"}
+RESULT  import { Hono } from 'hono'
+import { posts } from './posts'
+
+const app = new Hono()
+
+app.get('/', (c) => c.text('c12z blog'))
+
+app.get('/api/posts', (
+TEXT: Retomamos **caché TTL para `GET /api/posts`**, paso 3 de 4. Repo coincide con el progreso: `src/cache.ts` hecho, `src/index.ts` sin tocar, nada commiteado (como pediste).
+
+## Dónde estamos
+
+Objetivo: que `GET /api/posts` no recalcule la respuesta en cada petición y aprender cómo funciona una caché TTL.
+
+```
+[x] 1. Guardar y leer      (Map key → {value, expiresAt})
+[x] 2. Caducidad           (getCache: now >= expiresAt → borra, undefined)
+[ ] 3. Conectar a la ruta  ← AQUÍ
+[ ] 4. Invalidar en POST
+```
+
+El paso 2 te dejó una caché que funciona, pero **nadie la usa**: la ruta (`src/index.ts:8`) sigue devolviendo `posts` directamente. Ahora la conectamos.
+
+## El problema
+
+Hoy, con `posts` en memoria, leer es barato. Pero el plan es Neon: cada `GET` sería una consulta por red (pongamos ~80 ms). 100 visitas por minuto = 100 consultas idénticas que devuelven lo mismo.
+
+## La idea: cache-aside
+
+"Cache-aside" = la ruta pregunta primero a la caché y solo va a la fuente si no hay nada:
+
+1. `getCache(clave)` → ¿hay valor?
+2. **HIT** (hay): devuelve ese valor + cabecera `X-Cache: HIT`.
+3. **MISS** (`undefined`): lee `posts`, `setCache(clave, posts, TTL)`, devuelve + `X-Cache: MISS`.
+
+Traza con TTL = 5000 ms, primera petición en t=0:
+
+| t (ms) | getCache devuelve        | Resultado | ¿Qué hace la ruta?                  |
+| ------ | ------------------------ | --------- | ----------------------------------- |
+| 0      | undefined (vacía)        | MISS      | lee posts, guarda con expiresAt=5000 |
+| 1000   | los posts                | HIT       | devuelve lo cacheado                |
+| 4000   | los posts                | HIT       | devuelve lo cacheado                |
+| 6000   | undefined (6000 ≥ 5000)  | MISS      | lee de nuevo, expiresAt=11000       |
+
+## Por qué así
+
+Alternativa obvia: llenar la caché al arrancar el servidor y refrescarla con un temporizador. No encaja: calcula datos aunque nadie los pida, y añade un timer que hay que gestionar. Cache-aside solo trabaja cuando llega una petición, y tu `getCache` ya hace la caducidad "perezosa" (lazy) que necesita.
+
+## Qué ganamos
+
+Solo la primera petición de cada ventana de 5 s va a la fuente. La cabecera `X-Cache` hace visible el HIT/MISS desde fuera.
+Comprobación final (cuando puedas ejecutar): `curl -i` dos veces → `MISS` y luego `HIT`. Como no puedes instalar ni ejecutar, por ahora lo verificamos leyendo el código + tu traza a mano.
+
+## Cómo
+
+```
+GET /api/posts ─▶ handler (TÚ) ─getCache(KEY)─▶ cache.ts (TÚ, hecho)
+                     │ HIT  → c.header('X-Cache','HIT')  → c.json(valor)
+                     │ MISS → setCache(KEY, posts, TTL)
+                     │        c.header('X-Cache','MISS') → c.json(posts)
+```
+
+Lo que ya decidiste la última vez:
+- La clave es una **constante compartida** (la reutilizas en el paso 4 para invalidar).
+- El tipo: `as Post[]` en la ruta (opción a), porque `getCache` devuelve `unknown`.
+
+Pasos (todos tuyos, en `src/index.ts`):
+1. Importa lo que necesitas de `./cache` (y el tipo `Post`).
+2. Define la constante de la clave y otra para el TTL (con la unidad en el nombre, lección del paso 2).
+3. Cambia el handler de `GET /api/posts` siguiendo el flujo de arriba.
+
+¿Está claro? ¿Empezamos a escribir el código?
+RESULT_FINAL success 9 0.31843440000000006

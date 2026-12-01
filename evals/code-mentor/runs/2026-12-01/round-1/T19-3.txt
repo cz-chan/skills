@@ -1,0 +1,54 @@
+TEXT: Aquí va el esqueleto. Cópialo tú en `src/middleware/rate-limit.ts`:
+
+```ts
+import type { MiddlewareHandler } from 'hono'
+
+type Entry = { count: number; windowStart: number }
+
+export const rateLimit = ({ limit, windowMs }: { limit: number; windowMs: number }): MiddlewareHandler => {
+  // Fuera del middleware: se crea UNA vez, al llamar rateLimit(...)
+  const hits = new Map<string, Entry>()
+
+  return async (c, next) => {
+    // aquí irá: IP → mirar/actualizar hits → next() o 429
+    await next()
+  }
+}
+```
+
+## Por qué es así
+
+**Función que devuelve un middleware.** Tu `logger` *es* el middleware. `rateLimit` es una *fábrica*: recibe la configuración y devuelve el middleware. Al montarlo (paso 3) se escribe `rateLimit({ limit: 10, windowMs: 60_000 })`, con paréntesis: lo ejecutas una vez y Hono guarda la función que devuelve. Así puedes tener `/api/*` con 10/min y `/login` con 3/min usando el mismo código.
+
+**El `Map` va fuera, en `rateLimit`.** Esa era la decisión clave. Trazado con `1.2.3.4`:
+
+```
+Map DENTRO de (c, next) => {...}
+  req 1 → new Map() → count 1 → fin, el Map se pierde
+  req 2 → new Map() → count 1 → fin, se pierde
+  ...nunca llega a 11 → el límite no funciona
+
+Map FUERA, en rateLimit
+  arranque → rateLimit(...) se ejecuta 1 vez → hits = Map vacío
+  req 1 → hits.get → nada → count 1
+  req 2 → hits.get → count 1 → count 2
+  ...req 11 → count 11 > 10 → 429 ✔
+```
+
+La función devuelta sigue viendo `hits` después de que `rateLimit` ha terminado. Eso se llama **closure** (clausura): una función guarda acceso a las variables del sitio donde se creó. El `Map` vive mientras viva el middleware, o sea, mientras viva el proceso.
+
+**Ojo, consecuencia:** como el `Map` está en memoria, cada proceso tiene el suyo y se vacía si reinicias. Con 2 instancias del servidor, el límite real sería 20/min. Para aprender está bien; en producción se usa un almacén compartido (Redis, por ejemplo).
+
+## Siguiente: la lógica del contador (esto lo escribes tú)
+
+Dentro del middleware, sustituyendo el comentario:
+
+1. Pega la línea de la IP que te di.
+2. Busca la entrada de esa IP. Decide si hay que **empezar ventana nueva**: piensa en los dos casos de la tabla de antes en los que el contador vuelve a 1 (filas de `t=0` y `t=61`).
+3. Si no es ventana nueva, suma 1.
+4. Si la cuenta pasa del límite, responde 429 **sin** llamar a `next()` (en el paso 1 viste qué pasa si no llamas a `next()`: aquí eso es justo lo que queremos). Si no, `await next()`.
+
+La pregunta de esta parte: con `windowStart` y `Date.now()`, ¿qué condición te dice que la ventana de `1.2.3.4` ya caducó?
+
+Pégalo, escribe la lógica y dime cuando esté para revisarlo.
+RESULT_FINAL success 1 0.4600518

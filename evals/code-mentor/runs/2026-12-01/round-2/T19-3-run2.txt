@@ -1,0 +1,53 @@
+TEXT: La solución va abajo para que la copies en `src/middleware/rate-limit.ts`. No he tocado tu archivo.
+
+```ts
+import type { MiddlewareHandler } from 'hono'
+
+type Entry = { count: number; windowStart: number }
+
+export const rateLimit = ({
+  limit,
+  windowMs,
+}: {
+  limit: number
+  windowMs: number
+}): MiddlewareHandler => {
+  // Se crea UNA vez, al llamar rateLimit({...}) al montarlo.
+  // Todas las peticiones comparten este Map gracias al closure.
+  const hits = new Map<string, Entry>()
+
+  return async (c, next) => {
+    const ip = c.req.header('x-forwarded-for') ?? 'unknown'
+    const now = Date.now()
+    const entry = hits.get(ip)
+
+    if (!entry || now - entry.windowStart >= windowMs) {
+      // IP nueva o ventana caducada: empieza un minuto nuevo
+      hits.set(ip, { count: 1, windowStart: now })
+    } else if (entry.count >= limit) {
+      // Corta la cadena: sin next(), la ruta no se ejecuta
+      return c.text('Too Many Requests', 429)
+    } else {
+      entry.count++
+    }
+
+    await next() // conexión con la ruta (paso 3)
+  }
+}
+```
+
+**Por qué funciona así:**
+
+- **Closure.** `hits` vive en `rateLimit`, fuera del middleware que esta devuelve. `rateLimit` se ejecuta una sola vez, al montarlo. El middleware se ejecuta en cada petición y "recuerda" ese mismo `Map`. Si el `Map` estuviera dentro de `async (c, next) => {…}`, cada petición tendría uno vacío y el contador nunca pasaría de 1.
+- **Los tres casos, en orden:**
+  1. Si no hay entrada, o pasaron ≥ `windowMs`, se reinicia con `count: 1`. Las dos situaciones hacen lo mismo, por eso comparten un `if`.
+  2. Si la ventana sigue viva y ya va por `limit`, responde 429.
+  3. En otro caso, suma 1 y deja pasar.
+- **Comparar antes de sumar** (la pregunta que te dejé). A las 10:00:50, `count` vale 10. La condición `10 >= 10` se cumple, así que da 429: es la petición 11. Si sumaras primero y comprobaras con `>`, saldría igual, pero un 429 también aumentaría el contador. Comparar con `>` sin sumar antes dejaría pasar 11.
+- **`return c.text(..., 429)`.** Devolver la respuesta sin llamar a `next()` es lo que viste con el logger: la cadena se para y la ruta no se ejecuta.
+- **`await next()` al final.** Las dos ramas que dejan pasar terminan ahí, así que no hace falta repetirlo.
+
+**Límite aceptado por ahora:** el `Map` nunca borra IPs viejas. Con muchas IPs distintas, crece sin fin. Más adelante se arregla limpiando las entradas caducadas.
+
+Pégalo en `src/middleware/rate-limit.ts` y avísame. Luego te paso cómo montarlo en `/api/*` y el test (paso 3).
+RESULT_FINAL success 1 0.4700244

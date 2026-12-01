@@ -13,10 +13,10 @@ Sin decidir: dónde se despliega.
 
 1. Crear una receta (título e ingredientes)
 2. Ver la lista de mis recetas
-3. Compartir una receta con un enlace público
-4. Lanzar en recetario.example
+3. Buscar recetas por texto (título e ingredientes)
+4. Compartir una receta con un enlace público
+5. Lanzar en recetario.example
 
 ## Después
 
 - Cuentas de usuario
-- Buscar recetas

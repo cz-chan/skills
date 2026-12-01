@@ -1,0 +1,18 @@
+TEXT: Paso 2: el limitador. **Tú escribes** `src/middleware/rate-limit.ts`.
+
+**Qué construir:** una función exportada `rateLimit({ limit, windowMs })` que **devuelve** un middleware, con la misma firma `(c, next)` que tu `logger`. Por qué una función que devuelve otra: así cada ruta puede tener su propio límite (`rateLimit({ limit: 10, windowMs: 60_000 })`). Además, el `Map` creado dentro de `rateLimit` lo comparten todas las peticiones que pasan por ese middleware.
+
+**Pasos:**
+1. Crea el `Map` (IP → `{ count, windowStart }`). Piensa bien dónde lo creas. Si queda dentro del middleware, se crea de nuevo en cada petición y nunca cuenta nada.
+2. En cada petición, obtén la IP y la hora actual.
+3. Decide entre los tres casos de la tabla de antes: no hay entrada, la ventana ya caducó, o la ventana sigue viva.
+4. Si se pasó del límite, responde 429 **sin** llamar a `next()`. Si no, deja que la petición siga.
+
+**Lo que te doy yo** (no es el core):
+- **IP:** usa `c.req.header('x-forwarded-for') ?? 'unknown'`. Cómo se obtiene la IP real depende del runtime (Node, Bun, Workers), y tu repo no indica cuál usas. Esta cabecera la ponen los proxies. El cliente puede falsificarla, pero para aprender la lógica basta.
+- **Status:** en Hono, `c.text()` y `c.json()` aceptan el código HTTP como segundo argumento.
+
+Antes de escribir, piensa en esto: en la fila de las 10:00:50 (`count: 10`), ¿compruebas el límite antes o después de sumar 1? Con una de las dos opciones dejas pasar 11 peticiones.
+
+Escríbelo y avísame. Lo leo y lo probamos.
+RESULT_FINAL success 1 0.41722760000000003

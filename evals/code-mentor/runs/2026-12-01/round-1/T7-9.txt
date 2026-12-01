@@ -1,0 +1,56 @@
+TEXT: Vale, lo explico de otra forma: mirando lo que pasa de verdad en el servidor, petición a petición.
+
+## Hoy (sin caché)
+
+Tu ruta en `src/index.ts:8` hace una sola cosa: devolver `posts`. Siempre, para cada petición.
+
+```
+petición 1 → lee posts → responde
+petición 2 → lee posts → responde
+petición 3 → lee posts → responde
+```
+
+Hoy `posts` está en memoria y leerlo es instantáneo. Pero cuando venga de Neon, cada "lee posts" será una consulta a la base de datos por red. Tres peticiones = tres consultas, con el mismo resultado las tres veces.
+
+## Lo que queremos
+
+Que solo la primera petición lea posts. Las siguientes reutilizan lo que ya se leyó, mientras no haya caducado:
+
+```
+petición 1 → ¿hay algo guardado? NO → lee posts → lo guarda → responde
+petición 2 → ¿hay algo guardado? SÍ → responde con lo guardado
+petición 3 → ¿hay algo guardado? SÍ → responde con lo guardado
+```
+
+Ya tienes las dos piezas:
+- **"¿hay algo guardado?"** = `getCache(clave)`. Devuelve el valor, o `undefined` si no hay nada o ha caducado.
+- **"lo guarda"** = `setCache(clave, valor, ttlMs)`.
+
+El paso 3 consiste solo en **llamar a esas dos funciones desde la ruta**, en ese orden. Nada más.
+
+## Las dos palabras nuevas
+
+- **HIT**: había algo guardado y lo usamos (peticiones 2 y 3).
+- **MISS**: no había nada y tuvimos que leer (petición 1).
+
+La cabecera `X-Cache` sirve para que, desde fuera, se vea cuál de los dos casos ocurrió. Es una línea extra en la respuesta, como esta:
+
+```
+HTTP/1.1 200 OK
+X-Cache: HIT
+Content-Type: application/json
+```
+
+## ¿Y la caducidad?
+
+Ya está resuelta en tu `getCache` (paso 2). Si pasan más de `ttlMs`, `getCache` devuelve `undefined` → la ruta lo ve como MISS → lee otra vez y vuelve a guardar. La ruta no tiene que mirar la hora.
+
+```
+petición 1 ──▶ getCache ─ undefined ─▶ MISS: lee posts, setCache, responde
+petición 2 ──▶ getCache ─ posts ─────▶ HIT: responde con eso
+(pasa el TTL)
+petición 3 ──▶ getCache ─ undefined ─▶ MISS: lee posts, setCache, responde
+```
+
+¿Así se entiende mejor? Si hay una parte concreta que sigue sin cuadrarte (qué es la "clave", la cabecera, por qué va en la ruta…), dime cuál y voy a esa. Si ya está clara, ¿empezamos a escribir?
+RESULT_FINAL success 1 0.3744470000000001

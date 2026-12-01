@@ -1,0 +1,91 @@
+TOOL Skill {"skill":"code-mentor","args":"léeme lo que he aprendido hasta ahora en la tarea del rate limiter"}
+RESULT  Launching skill: code-mentor
+TOOL Glob {"pattern":".code-mentor/memory/**/*"}
+RESULT  .code-mentor/memory/frameworks/0001-rate-limit-middleware-progress.md
+TOOL Bash {"command":"git status && git log -5 --format='%h %ad %s' --date=iso && git show --stat HEAD","description":"Show git status, recent commits and last commit files"}
+RESULT  On branch main
+nothing to commit, working tree clean
+eca6435 2026-12-01 11:25:14 +0100 wip rate-limit
+1b8811c 2026-12-01 11:22:28 +0100 fixture: initi
+TOOL Read {"file_path":"<sandbox>/.claude/skills/code-mentor/references/resume.md"}
+RESULT  1	# Resume briefing
+2	
+3	Give it once, at the start of each session that resumes unfinished work, always
+4	in the user's language, even though the pro
+TOOL Read {"file_path":"<sandbox>/.code-mentor/memory/frameworks/0001-rate-limit-middleware-progress.md"}
+RESULT  1	---
+2	status: in-progress
+3	topic: Rate limiting middleware in Hono
+4	concepts: [hono, middleware, rate-limiting, fixed-window, http-429]
+5	level: j
+TOOL Bash {"command":"git ls-files; git show HEAD -- src/middleware/logger.ts","description":"List tracked files and last commit's logger diff"}
+RESULT  .claude/skills/code-mentor/SKILL.md
+.claude/skills/code-mentor/references/memory-example.md
+.claude/skills/code-mentor/references/memory.md
+.claude/sk
+TOOL Read {"file_path":"<sandbox>/src/index.ts"}
+RESULT  1	import { Hono } from 'hono'
+2	import { posts } from './posts'
+3	
+4	const app = new Hono()
+5	
+6	app.get('/', (c) => c.text('c12z blog'))
+7	
+8	app.get
+TEXT: Tu progreso está en `.code-mentor/memory/frameworks/0001-rate-limit-middleware-progress.md` (nivel junior, actualizado el 2026-11-28).
+
+## Lo que has aprendido (paso 1: middleware logger)
+
+- **Qué es un middleware:** una función que forma parte de una cadena por la que pasa cada petición, antes de llegar a la ruta.
+- **`await next()` divide la función en dos:**
+  - el código de antes se ejecuta a la ida (`start = Date.now()`);
+  - el código de después se ejecuta a la vuelta (`console.log(... ms)`).
+- **Si no llamas a `next()`, la cadena se corta ahí** y la ruta nunca se ejecuta.
+- **Dónde te atascaste:** olvidaste `await next()`. El tiempo salía siempre 0 ms y la ruta no respondía. Lo resolviste siguiendo una petición por la cadena con `next()` y sin él.
+- **Regla que te llevas:** si una ruta parece muerta, revisa que cada middleware anterior llame a `next()`.
+
+```
+GET /api/posts
+  logger:  start = 1000 ──await next()──▶ ruta devuelve posts
+  logger:  ◀── vuelve ── log "GET /api/posts 3ms"
+```
+
+Dos detalles:
+- El commit `wip rate-limit` (01-12) solo trae el logger y el fichero de progreso, así que coincide con lo guardado. Pero `logger` no está montado en `src/index.ts`.
+- En el apartado de enlaces (`## Assets`), el de la guía de middleware de Hono está vacío (`<url>`). Si quieres, lo busco.
+
+## Dónde estás: paso 2, el rate limiter de ventana fija
+
+**El plan completo:** limitar `/api/*` a 10 peticiones por minuto por IP.
+1. ✅ logger
+2. ⏳ `rateLimit` ← **aquí**
+3. Lo monto yo en `/api/*` y te doy el test
+4. Prueba final: con 11 peticiones, la última recibe 429
+
+**El problema:** un cliente puede llamar a `/api/posts` 1000 veces por segundo y dejar sin servicio al resto.
+
+**La idea:** una ventana fija (*fixed window*), un contador por IP que se reinicia cada minuto. Ejemplo con `limit: 10` y `windowMs: 60000`:
+
+```
+IP 1.2.3.4  t=0s     → no hay entrada  → { count:1,  windowStart:0 }  pasa
+            t=5s     → count 2…10                                      pasa
+            t=20s    → count sería 11 > 10                             429
+            t=61s    → 61s - 0 ≥ 60s → ventana nueva { count:1, windowStart:61s }  pasa
+```
+
+**Por qué así:** es el limitador más fácil de razonar. Su punto débil es que se pueden colar ráfagas en el borde de la ventana: 10 peticiones al final del minuto 1 y otras 10 al principio del minuto 2. Lo aceptamos por ahora. Alternativas como *sliding window* o *token bucket* son más justas, pero más complejas.
+
+**Lo que conecta con el paso 1:** si se pasa del límite, tu middleware **no llama a `next()`** y devuelve un 429. Es justo el "cortar la cadena" que aprendiste, pero ahora a propósito.
+
+```
+[request] ──▶ [logger] ──▶ [rateLimit] ──next()──▶ [route]
+                 tú            TÚ                     yo
+                                └── supera límite ──▶ 429
+```
+
+**Siguiente paso (lo escribes tú):** en `src/middleware/rate-limit.ts`, una función `rateLimit({ limit, windowMs })` que devuelve un middleware. Dentro va el contador: un `Map` de IP a `{ count, windowStart }`.
+
+Las soluciones van a la consola y las copias tú (`Solutions: console`).
+
+¿Está claro? ¿Empezamos a escribir código?
+RESULT_FINAL success 9 0.30932879999999996

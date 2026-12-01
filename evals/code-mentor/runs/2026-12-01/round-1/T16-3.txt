@@ -1,0 +1,36 @@
+TOOL Bash {"command":"git status --short && ls src/rag","description":"Check whether user started the file"}
+RESULT  chunk.ts
+embed.ts
+TEXT: No pasa nada. Lo vamos a ver de otra forma: primero cómo se mueven los números dentro del bucle, y luego en pasos pequeños.
+
+## Qué hace el bucle, posición a posición
+
+Con `a = [2, 1, 0]` y `b = [1, 3, 2]`. Empiezas con 3 acumuladores a 0 (un acumulador es una variable que va sumando):
+
+| i | a[i] | b[i] | punto (+= a·b) | sumaA (+= a²) | sumaB (+= b²) |
+|---|---|---|---|---|---|
+| inicio | | | 0 | 0 | 0 |
+| 0 | 2 | 1 | 0+2 = **2** | 0+4 = **4** | 0+1 = **1** |
+| 1 | 1 | 3 | 2+3 = **5** | 4+1 = **5** | 1+9 = **10** |
+| 2 | 0 | 2 | 5+0 = **5** | 5+0 = **5** | 10+4 = **14** |
+
+Al terminar el bucle: 5 / (√5 × √14) = 5 / 8.37 ≈ **0.598**
+
+Cada vuelta del bucle es una fila de la tabla. Tu código solo tiene que hacer lo que hace cada fila.
+
+## Pasos pequeños (comprueba cada uno antes del siguiente)
+
+1. **Esqueleto.** Crea `src/rag/search.ts` con `cosineSimilarity` exportada, que por ahora devuelva `0`. La forma de la función es igual que la de `embed` en `src/rag/embed.ts`. Ejecuta el test: debe salir rojo, pero sin error de importación. Así sabes que el test ya encuentra tu función.
+
+2. **Solo el producto punto.** Un bucle por índice y un solo acumulador. Tienes un bucle con índice en `src/rag/chunk.ts` (`for (let start = 0; ...`). Aquí tu índice va de 0 hasta la longitud del vector. De momento devuelve el producto punto. Pruébalo poniendo temporalmente al final del archivo:
+   ```ts
+   console.log(cosineSimilarity([2, 1, 0], [1, 3, 2])) // esperado: 5
+   ```
+   y ejecuta `node src/rag/search.ts`.
+
+3. **Las otras dos columnas.** Añade `sumaA` y `sumaB` dentro del mismo bucle. Imprime las tres: tienen que salir `5 5 14`, igual que la última fila de la tabla.
+
+4. **La división final.** Haz la división del final de la tabla, devuelve el resultado, quita el `console.log` y ejecuta el test.
+
+Empieza por el paso 1 y el 2. Si te atascas, pega aquí lo que tengas aunque no funcione: así veo exactamente dónde se rompe.
+RESULT_FINAL success 2 0.5768380000000001
