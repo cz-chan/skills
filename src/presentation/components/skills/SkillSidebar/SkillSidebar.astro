@@ -1,7 +1,7 @@
 ---
 import type { SkillDetail } from "@application/use-cases/ListSkillDetails";
 import { fileNameOf, fileSlugOf, folderOf } from "@domain/services/skillFiles";
-import { formatDate, formatLongDate } from "@presentation/format/date";
+import { formatDate } from "@presentation/format/date";
 import { testNoteOf } from "@presentation/format/testStatus";
 import BackLink from "@presentation/components/ui/BackLink/BackLink.astro";
 import CopyButton from "@presentation/components/ui/CopyButton/CopyButton.astro";
@@ -83,7 +83,7 @@ const summary = [
 			<p class={styles.tested}>
 				this skill was tested on{" "}
 				<time datetime={tests.report.date.toISOString()}>
-					{formatLongDate(tests.report.date)}
+					{formatDate(tests.report.date)}
 				</time>
 				{testNoteOf(tests.status) && ` (${testNoteOf(tests.status)})`}
 			</p>
