@@ -1,0 +1,12 @@
+---
+import { inlineCodeOf } from "@presentation/format/inlineCode";
+
+interface Props {
+	/** Texto plano donde `así` se pinta como <code>. */
+	text: string;
+}
+
+const { text } = Astro.props;
+---
+
+{inlineCodeOf(text).map((part, i) => (i % 2 ? <code>{part}</code> : part))}

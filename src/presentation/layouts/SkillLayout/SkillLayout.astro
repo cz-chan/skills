@@ -3,6 +3,7 @@ import type { SkillDetail } from "@application/use-cases/ListSkillDetails";
 import SkillSidebar from "@presentation/components/skills/SkillSidebar/SkillSidebar.astro";
 import BaseLayout from "@presentation/layouts/BaseLayout/BaseLayout.astro";
 import styles from "./SkillLayout.module.css";
+import { stripInlineCode } from "@presentation/format/inlineCode";
 
 interface Props {
   title: string;
@@ -18,7 +19,7 @@ interface Props {
 const { title, detail, path, current, currentFile, currentTests } = Astro.props;
 ---
 
-<BaseLayout title={title} description={detail.skill.description}>
+<BaseLayout title={title} description={stripInlineCode(detail.skill.description)}>
   <div class={styles.split}>
     <SkillSidebar detail={detail} path={path} current={current} currentFile={currentFile} currentTests={currentTests} />
     <div class={styles.content}><slot /></div>

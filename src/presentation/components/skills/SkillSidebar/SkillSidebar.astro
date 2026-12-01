@@ -8,6 +8,7 @@ import CopyButton from "@presentation/components/ui/CopyButton/CopyButton.astro"
 import InstallCommand from "@presentation/components/skills/InstallCommand/InstallCommand.astro";
 import LinkList from "@presentation/components/ui/LinkList/LinkList.astro";
 import SectionLabel from "@presentation/components/ui/SectionLabel/SectionLabel.astro";
+import InlineCode from "@presentation/components/ui/InlineCode/InlineCode.astro";
 import styles from "./SkillSidebar.module.css";
 
 interface Props {
@@ -59,7 +60,7 @@ const summary = [
 		)
 	}
 	<span class={styles.name}>{skill.name}</span>
-	<p class={styles.description}>{skill.description}</p>
+	<p class={styles.description}><InlineCode text={skill.description} /></p>
 	<p class={styles.created}>
 		<span>
 			created <time datetime={skill.createdAt.toISOString()}

@@ -1,6 +1,7 @@
 ---
 import type { SkillSummary } from "@application/use-cases/ListSkills";
 import { formatDate } from "@presentation/format/date";
+import InlineCode from "@presentation/components/ui/InlineCode/InlineCode.astro";
 import styles from "./SkillIndex.module.css";
 
 interface Props {
@@ -21,7 +22,7 @@ const { skills } = Astro.props;
 				>
 					{s.category && <span class={styles.category}>{s.category}/</span>}
 					<span class={styles.name}>{s.name}</span>
-					<span class={styles.description}>{s.description}</span>
+					<span class={styles.description}><InlineCode text={s.description} /></span>
 				</a>
 				<span class={styles.meta}>
 					{s.versionCount > 0 ? `v${s.versionCount}` : "—"}
