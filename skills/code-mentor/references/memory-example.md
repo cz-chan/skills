@@ -1,11 +1,10 @@
 # Memory file examples
 
-Examples of how to write files in `.code-mentor/memory/` (see section 6 of `SKILL.md`).
+Examples of how to write files in `.code-mentor/memory/` (rules in `memory.md`).
 This file is a reference only — never copy it into `.code-mentor/memory/` and never treat
 it as the learner's real progress.
 
-The rules (files in English, length of each log field) are in section 6 of
-`SKILL.md`; these examples show them applied. Write real files in English too,
+The rules (files in English, length of each log field) are in `memory.md`; these examples show them applied. Write real files in English too,
 even if the user speaks another language.
 
 ---
@@ -30,6 +29,7 @@ Goal: like button on c12z.io, to learn databases.
 You: Neon setup, connection, schema, insert and count queries.
 Me (code in the console, you paste it): button UI, API route wiring, tests.
 Done: click → the count goes up and survives a reload.
+Solutions: console
 Explanations: more detail, with examples.
 
     [Button] ──click──▶ [API /likes] ──query──▶ [Neon DB]
