@@ -18,9 +18,9 @@
   color: var(--muted);
 }
 
+/* Mono y no display: con MetalLord los dominios y usuarios no se leen. */
 .text a {
-  font-family: var(--display);
-  letter-spacing: var(--display-tracking);
+  font-family: var(--mono);
   color: inherit;
 }
 
